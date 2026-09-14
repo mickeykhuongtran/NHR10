@@ -8,6 +8,7 @@ import { useLocateLogic } from './hooks/useLocateLogic';
 import { useFileTransfer } from './hooks/useFileTransfer';
 import { useSettingsActions } from './hooks/useSettingsActions';
 import { SettingsRequest } from './utils/settingsProtocol';
+import { useFirmwareUpdate } from './hooks/useFirmwareUpdate';
 
 const DEFAULT_BATCH_SAVE_INFO: BatchSaveInfo = {
   state: 'idle',
@@ -41,8 +42,18 @@ const App: React.FC = () => {
   const batchSavingTimerRef = useRef<number | null>(null);
   const isBatchSaving = batchSaveInfo.state === 'saving';
   const settingsActions = useSettingsActions(connection.addLog, connection.status);
+  const firmware = useFirmwareUpdate({
+    assertIdle: () => {
+      if (connection.status === 'connecting' || commandPendingRef.current || pendingWriteRef.current !== null || settingsActions.isPending() ||
+          scan.isScanning || locate.isLocating || isBatchSaving || fileTransfer.isFileTransferring)
+        throw new Error('Stop scanning or finding and finish saving, writing or transferring data before preparing firmware.');
+    },
+    pause: () => connection.beginFirmwareUpdate(),
+    resume: connected => connection.endFirmwareUpdate(connected),
+  });
 
   const runOperation = async (action: () => Promise<void>) => {
+    if (firmware.isActive()) return;
     if (commandPendingRef.current || pendingWriteRef.current !== null || settingsActions.isPending() || connection.status !== 'connected') return;
     commandPendingRef.current = true;
     setCommandPending(true);
@@ -251,6 +262,7 @@ const handleDataReceived = useCallback((data: any) => {
   // --- Handlers ---
 
   const handleUpdateSettings = async (key: keyof Settings, value: any) => {
+    if (firmware.isActive()) return;
     try {
       if (key === 'power') {
         await bleService.setPower(value);
@@ -288,6 +300,7 @@ const handleDataReceived = useCallback((data: any) => {
   };
 
   const handleSaveSetting = async (key: string, value: any) => {
+    if (firmware.isActive()) return;
     try {
       if (key === 'tagFocus') {
         await bleService.sendCommand({ cmd: 'STF', val: value ? 1 : 0 });
@@ -302,11 +315,13 @@ const handleDataReceived = useCallback((data: any) => {
   };
 
   const handleSettingsAction = useCallback((request: SettingsRequest) => {
+    if (firmware.isActive()) return;
     if (commandPendingRef.current || pendingWriteRef.current !== null || scan.isScanning || locate.isLocating || isBatchSaving || fileTransfer.isFileTransferring) return;
     return settingsActions.run(request);
   }, [scan.isScanning, locate.isLocating, isBatchSaving, fileTransfer.isFileTransferring, settingsActions.run]);
 
   const handleApplyPreset = async (mode: 'standard' | 'quick' | 'deep') => {
+    if (firmware.isActive()) return;
     try {
       if (mode === 'standard') {
         // Profile 53, Q=4, Session=1, TagFocus=Enable
@@ -334,6 +349,7 @@ const handleDataReceived = useCallback((data: any) => {
   };
 
   const writeTag = async (action: () => Promise<void>) => {
+    if (firmware.isActive()) return;
     if (pendingWriteRef.current !== null || commandPendingRef.current || settingsActions.isPending() || connection.status !== 'connected' || scan.isScanning || locate.isLocating || isBatchSaving || fileTransfer.isFileTransferring) return;
     const attempt = ++writeAttemptRef.current;
     pendingWriteRef.current = attempt;
@@ -379,6 +395,7 @@ const handleDataReceived = useCallback((data: any) => {
   };
 
   const handleShowPopup = async (content: string, time: number, beep: boolean) => {
+    if (firmware.isActive()) return;
     try {
       await bleService.showPopup(content, time, beep);
       connection.addLog(`Popup sent: ${content}`, 'info');
@@ -389,6 +406,7 @@ const handleDataReceived = useCallback((data: any) => {
 
   return (
     <DashboardLayout
+      firmware={firmware}
       status={connection.status}
       settings={connection.settings}
       tags={scan.tags}
@@ -398,8 +416,9 @@ const handleDataReceived = useCallback((data: any) => {
       settingsActivity={settingsActions.activity}
       onSettingsAction={handleSettingsAction}
       
-      onConnect={connection.connect}
+      onConnect={() => { if (!firmware.isActive()) void connection.connect(); }}
       onDisconnect={() => {
+        if (firmware.isActive()) return;
         connection.disconnect();
         scan.resetScanSession();
         locate.resetLocateState();
@@ -444,6 +463,7 @@ const handleDataReceived = useCallback((data: any) => {
       
       onDownloadLogs={handleDownloadLogs}
       onFetchHistory={() => {
+        if (firmware.isActive()) return;
         if (isBatchSaving) {
           connection.addLog('Batch data is still saving on device. Fetch is temporarily disabled.', 'info');
           return;

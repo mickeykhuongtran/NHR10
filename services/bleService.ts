@@ -1,14 +1,15 @@
 import { ConnectionStatus } from '../types';
 import { assertValidBleDeviceName } from '../utils/deviceName';
+import { OTA_UUID, withTimeout } from './otaProtocol';
 
 // --- Web Bluetooth Type Definitions ---
-interface BluetoothDevice extends EventTarget {
+export interface BluetoothDevice extends EventTarget {
   id: string;
   name?: string;
   gatt?: BluetoothRemoteGATTServer;
 }
 
-interface BluetoothRemoteGATTServer {
+export interface BluetoothRemoteGATTServer {
   device: BluetoothDevice;
   connected: boolean;
   connect(): Promise<BluetoothRemoteGATTServer>;
@@ -28,13 +29,21 @@ interface BluetoothCharacteristicProperties {
   indicate?: boolean;
 }
 
-interface BluetoothRemoteGATTCharacteristic extends EventTarget {
+export interface BluetoothRemoteGATTCharacteristic extends EventTarget {
   properties?: BluetoothCharacteristicProperties;
   value?: DataView;
   writeValue(value: BufferSource): Promise<void>;
   writeValueWithResponse?(value: BufferSource): Promise<void>;
   writeValueWithoutResponse?(value: BufferSource): Promise<void>;
   startNotifications(): Promise<BluetoothRemoteGATTCharacteristic>;
+  stopNotifications?(): Promise<BluetoothRemoteGATTCharacteristic>;
+  readValue?(): Promise<DataView>;
+}
+export interface OtaBleSession {
+  device: BluetoothDevice | null;
+  canonicalId: string | null;
+  getServer(): Promise<BluetoothRemoteGATTServer>;
+  release(resume: boolean): Promise<boolean>;
 }
 // --------------------------------------
 
@@ -49,6 +58,7 @@ const LIVE_TAGS_VERSION = 1;
 const LIVE_TAGS_TYPE = 1;
 const LIVE_TAGS_DELIVERY_INTERVAL_MS = 100;
 const COMMAND_WRITE_GAP_MS = 85;
+const COMMAND_RESPONSE_TIMEOUT_MS = 3000;
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000] as const;
 const IDENTITY_RESPONSE_TIMEOUT_MS = 3000;
 const UNPAIR_ACK_DEADLINE_MS = 500;
@@ -90,6 +100,12 @@ type PendingIdentityVerification = {
   reject: (error: Error) => void;
   timeoutId: number;
 };
+type PendingCommandResponse = {
+  command: string;
+  resolve: (deviceError?: Error) => void;
+  reject: (error: Error) => void;
+  timeoutId: number;
+};
 type RequestDeviceOptions = {
   acceptAllDevices?: boolean;
   filters?: Array<{ namePrefix?: string; services?: string[] }>;
@@ -107,6 +123,7 @@ type NhrbStartMetadata = {
 const wait = (ms: number): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, ms));
 
 class BLEService {
+  private otaToken: symbol | null = null;
   private device: BluetoothDevice | null = null;
   private server: BluetoothRemoteGATTServer | null = null;
   private service: BluetoothRemoteGATTService | null = null;
@@ -136,6 +153,8 @@ class BLEService {
   // Command Queue to prevent GATT collisions
   private commandQueue: Promise<void> = Promise.resolve();
   private commandQueueGeneration = 0;
+  private pendingCommandResponse: PendingCommandResponse | null = null;
+  private activeCommandWrite: Promise<string> | null = null;
   private lastCommandWriteAt = 0;
   private acceptLiveTags = false;
   private liveTagsFlushTimer: number | null = null;
@@ -163,6 +182,7 @@ class BLEService {
   }
 
   async connect(): Promise<void> {
+    if (this.otaToken) throw new Error('Firmware update in progress.');
     const nav = navigator as any;
     if (!nav.bluetooth) {
       throw new Error('Web Bluetooth is not supported in this browser.');
@@ -199,7 +219,7 @@ class BLEService {
         { namePrefix: 'NHR-10' },
         { namePrefix: 'Nextwaves' },
       ],
-      optionalServices: [SERVICE_UUID],
+      optionalServices: [SERVICE_UUID, OTA_UUID.service],
     };
 
     try {
@@ -214,7 +234,7 @@ class BLEService {
       this.log('Retrying BLE request with iOS-compatible selector...', 'info');
       return nav.bluetooth.requestDevice({
         acceptAllDevices: true,
-        optionalServices: [SERVICE_UUID],
+        optionalServices: [SERVICE_UUID, OTA_UUID.service],
       });
     }
   }
@@ -254,8 +274,8 @@ class BLEService {
     this.log(`FF01 properties: ${this.formatCharacteristicProperties(this.charCmd)}`, 'info');
 
     this.log('Starting Notifications...', 'info');
-    await this.charCmd.startNotifications();
     this.charCmd.addEventListener('characteristicvaluechanged', this.boundCmdHandler);
+    await this.charCmd.startNotifications();
     this.assertConnectionAttemptIsCurrent(device, connectionGeneration);
 
     await this.requestAndValidateIdentity(device);
@@ -267,6 +287,14 @@ class BLEService {
   private handleDisconnect(event: Event) {
     const disconnectedDevice = event.target as BluetoothDevice;
     if (disconnectedDevice !== this.device) return;
+
+    if (this.otaToken) {
+      this.shouldReconnect = false;
+      this.cancelScheduledReconnect();
+      this.clearGattState();
+      // The OTA owner handles expected reboot, failures and same-device recovery.
+      return;
+    }
 
     const shouldAttemptReconnect = this.shouldReconnect;
     this.shouldReconnect = false;
@@ -476,12 +504,64 @@ class BLEService {
     return this.identity ? { ...this.identity } : null;
   }
 
+  isUpdating(): boolean { return this.otaToken !== null; }
+
+  /** Lend this connection; never open another picker or parallel GATT session. */
+  async acquireOtaSession(): Promise<OtaBleSession> {
+    if (this.otaToken) throw new Error('Another firmware update is already active.');
+    if (this.intentionalUnpair) throw new Error('Device unpair is in progress. Reconnect before updating.');
+    if (this.isFileTransferring) throw new Error('Finish the batch file transfer before updating.');
+    const token = Symbol('ota');
+    const device = this.device;
+    const canonicalId = this.identity?.canonicalId ?? null;
+    const draining = this.commandQueue;
+    this.otaToken = token;
+    this.shouldReconnect = false;
+    ++this.reconnectGeneration;
+    this.cancelScheduledReconnect();
+    ++this.commandQueueGeneration;
+    this.finishCommandResponse(new Error('Firmware update starting; pending RFID command cancelled.'));
+    this.suspendLiveTags();
+    try {
+      // Rejecting a pending GET settles the logical queue before an OS-level
+      // ATT write necessarily finishes. Drain that physical write separately.
+      await withTimeout(Promise.all([draining.catch(() => undefined), this.activeCommandWrite?.catch(() => undefined)]), 10000, 'RFID command did not finish. Reconnect before updating.', () => this.disconnect());
+      if (device && (this.device !== device || !device.gatt?.connected)) throw new Error('Reader disconnected while preparing OTA. Reconnect.');
+    } catch (error) {
+      this.otaToken = null;
+      this.disconnect();
+      throw error;
+    }
+    let released = false;
+    return {
+      device, canonicalId,
+      getServer: async () => {
+        if (released || this.otaToken !== token || !device?.gatt || this.device !== device) throw new Error('BLE OTA session is no longer available.');
+        const server = device.gatt.connected ? device.gatt : await device.gatt.connect();
+        if (released || this.otaToken !== token) { server.disconnect(); throw new Error('BLE OTA session retired.'); }
+        return server;
+      },
+      release: async (resume) => {
+        if (released) return false;
+        released = true;
+        if (this.otaToken !== token) return false;
+        this.otaToken = null;
+        if (!resume || !device || this.device !== device || !device.gatt?.connected) { this.disconnect(); return false; }
+        try {
+          if (!this.charCmd) await withTimeout(this.connectGatt(true, this.reconnectGeneration), 10000, 'RFID reconnect timed out.', () => this.disconnect());
+          this.shouldReconnect = true;
+          return true;
+        } catch { this.disconnect(); return false; }
+      },
+    };
+  }
+
   isIntentionalUnpairPending(): boolean {
     return this.intentionalUnpair;
   }
 
   recoverFromUnexpectedLinkTimeout(reason = 'BLE link timeout'): boolean {
-    if (this.intentionalUnpair || !this.shouldReconnect || !this.device?.gatt) return false;
+    if (this.otaToken || this.intentionalUnpair || !this.shouldReconnect || !this.device?.gatt) return false;
 
     this.log(`${reason}; restarting the bounded reconnect policy.`, 'error');
     if (this.device.gatt.connected) {
@@ -503,6 +583,7 @@ class BLEService {
   }
 
   private clearGattState() {
+    this.finishCommandResponse(new Error('BLE link closed before the command replied'));
     this.settleIdentityVerification(
       null,
       new Error('NHR-10 identity verification failed: BLE link closed before DI verification completed'),
@@ -635,6 +716,7 @@ class BLEService {
       const data = JSON.parse(value);
 
       if (data?.cmd === 'UQ' && data?.v === 1) {
+        if (this.otaToken) { this.device?.gatt?.disconnect(); return; }
         this.handleDeviceUnpairRequest(data, value);
         return;
       }
@@ -675,6 +757,16 @@ class BLEService {
         return;
       }
 
+      if (data.cmd === this.pendingCommandResponse?.command) {
+        const failed = ['err', 'error'].includes(String(data.status ?? '').toLowerCase()) || data.ok === false;
+        const reason = data.code === 'updating'
+          ? 'Firmware update in progress; finish the update before controlling RFID'
+          : `${data.cmd} failed: ${data.code ?? data.msg ?? data.status ?? 'device error'}`;
+        this.finishCommandResponse(failed ? new Error(reason) : undefined, true);
+      }
+
+      if (this.otaToken) return;
+
       if (this.onDataReceived) {
         this.onDataReceived(data);
       }
@@ -696,6 +788,7 @@ class BLEService {
     const requestedAt = performance.now();
     const queueToDrain = this.commandQueue;
     this.intentionalUnpair = true;
+    this.finishCommandResponse(new Error('Command cancelled by device unpair'));
     this.shouldReconnect = false;
     this.reconnectGeneration += 1;
     this.cancelScheduledReconnect();
@@ -1077,23 +1170,23 @@ class BLEService {
   // --- Command Helpers ---
 
   async getDeviceInfo() { return this.sendCommand({ cmd: 'DI' }); }
-  async getConfiguredDeviceName() { return this.sendCommand({ cmd: 'GDN' }); }
+  async getConfiguredDeviceName() { return this.requestCommand('GDN'); }
   async setConfiguredDeviceName(name: string) {
     assertValidBleDeviceName(name);
     // Passing an object to JSON.stringify in sendCommand preserves quotes,
     // backslashes, and other legal JSON characters without manual escaping.
     return this.sendCommand({ cmd: 'SDN', val: name });
   }
-  async getInfo() { return this.sendCommand({ cmd: 'GRI' }); }
-  async getPower() { return this.sendCommand({ cmd: 'GP' }); }
-  async getProfile() { return this.sendCommand({ cmd: 'GLP' }); }
-  async getQSession() { return this.sendCommand({ cmd: 'GQS' }); }
-  async getBattery() { return this.sendCommand({ cmd: 'GB' }); }
-  async getTemperature() { return this.sendCommand({ cmd: 'GT' }); }
+  async getInfo() { return this.requestCommand('GRI'); }
+  async getPower() { return this.requestCommand('GP'); }
+  async getProfile() { return this.requestCommand('GLP'); }
+  async getQSession() { return this.requestCommand('GQS'); }
+  async getBattery() { return this.requestCommand('GB'); }
+  async getTemperature() { return this.requestCommand('GT'); }
 
-  async getQueryParam() { return this.sendCommand({ cmd: 'GQP' }); }
-  async getTagFocus() { return this.sendCommand({ cmd: 'GTF' }); }
-  async getRegion() { return this.sendCommand({ cmd: 'GF' }); }
+  async getQueryParam() { return this.requestCommand('GQP'); }
+  async getTagFocus() { return this.requestCommand('GTF'); }
+  async getRegion() { return this.requestCommand('GF'); }
 
   async setPower(dbm: number) { return this.sendCommand({ cmd: 'SP', val: dbm }); }
   
@@ -1184,8 +1277,42 @@ class BLEService {
 
   async saveConfig() { return this.sendCommand({ cmd: 'SAVE' }); }
 
-  // Queue commands to ensure they are serialized
+  // Setters/scan commands keep their existing ACK/read-back handling in the UI.
   async sendCommand(command: object): Promise<void> {
+    return this.queueCommand(command);
+  }
+
+  private requestCommand(command: string): Promise<void> {
+    return this.queueCommand({ cmd: command }, command);
+  }
+
+  private finishCommandResponse(error?: Error, deviceReply = false) {
+    const pending = this.pendingCommandResponse;
+    if (!pending) return;
+    this.pendingCommandResponse = null;
+    window.clearTimeout(pending.timeoutId);
+    if (error && !deviceReply) pending.reject(error);
+    else pending.resolve(error);
+  }
+
+  private waitForCommandResponse(command: string): Promise<Error | undefined> {
+    return new Promise((resolve, reject) => {
+      const timeoutId = window.setTimeout(() => {
+        const error = new Error(`${command}: no firmware response within ${COMMAND_RESPONSE_TIMEOUT_MS / 1000}s. Reconnect after checking the device.`);
+        this.finishCommandResponse(error);
+        // FF01 has no request IDs. Close this session after a timeout so a late
+        // reply cannot be mistaken for a new request, and do not auto-retry RF.
+        this.disconnect();
+        this.onConnectionStatus?.('error', error.message);
+      }, COMMAND_RESPONSE_TIMEOUT_MS);
+      this.pendingCommandResponse = { command, resolve, reject, timeoutId };
+    });
+  }
+
+  // Keep a GET in the queue until its matching firmware reply, not only the
+  // ATT write response (which means the ESP accepted it into its own queue).
+  private async queueCommand(command: object, responseCommand?: string): Promise<void> {
+    if (this.otaToken) throw new Error('Firmware update starting or in progress; RFID commands are paused.');
     if (!this.charCmd) throw new Error('Not connected');
     if (this.intentionalUnpair) return;
     
@@ -1197,20 +1324,43 @@ class BLEService {
     // Append to queue. Recover from previous write failures so reconnects are not poisoned.
     this.commandQueue = this.commandQueue.catch(() => undefined).then(async () => {
       try {
-        if (queueGeneration !== this.commandQueueGeneration || this.intentionalUnpair) return;
+        if (this.otaToken) throw new Error('Firmware update starting; queued RFID command cancelled.');
+        if (queueGeneration !== this.commandQueueGeneration || this.intentionalUnpair) {
+          if (responseCommand) throw new Error(`${responseCommand}: command cancelled`);
+          return;
+        }
         if (this.charCmd) {
           const elapsedSinceLastWrite = Date.now() - this.lastCommandWriteAt;
           if (elapsedSinceLastWrite < COMMAND_WRITE_GAP_MS) {
             await wait(COMMAND_WRITE_GAP_MS - elapsedSinceLastWrite);
           }
 
-          if (queueGeneration !== this.commandQueueGeneration || this.intentionalUnpair) return;
+          if (this.otaToken) throw new Error('Firmware update starting; queued RFID command cancelled.');
 
-          const mode = await this.writeCharacteristicValue(this.charCmd, data);
+          if (queueGeneration !== this.commandQueueGeneration || this.intentionalUnpair) {
+            if (responseCommand) throw new Error(`${responseCommand}: command cancelled`);
+            return;
+          }
+
+          // Register before writing: notifications may arrive before the
+          // browser resolves writeValueWithResponse(). Consume both promises
+          // immediately, including failures while a GATT write is outstanding.
+          const response = responseCommand ? this.waitForCommandResponse(responseCommand) : Promise.resolve();
+          const write = this.writeCharacteristicValue(this.charCmd, data);
+          this.activeCommandWrite = write;
+          const clearWrite = () => { if (this.activeCommandWrite === write) this.activeCommandWrite = null; };
+          void write.then(clearWrite, clearWrite);
+          const [mode, deviceError] = await Promise.all([
+            write, response,
+          ]);
+          if (deviceError) throw deviceError;
           this.lastCommandWriteAt = Date.now();
           this.log(`TX (${mode}, ${data.byteLength}B): ${str}`, 'tx');
         }
       } catch (error: any) {
+        if (queueGeneration === this.commandQueueGeneration) {
+          this.finishCommandResponse(error instanceof Error ? error : new Error(String(error)));
+        }
         this.log(`TX Failed: ${error.message}`, 'error');
         throw error;
       }
@@ -1221,21 +1371,21 @@ class BLEService {
 
   // Get Settings: Sends a sequence of commands to fetch device state
   async getSettings(): Promise<void> {
-    // These will be queued automatically by sendCommand
-    await this.sendCommand({ cmd: 'DI' });
-    await this.sendCommand({ cmd: 'GDN' });
-    await this.sendCommand({ cmd: 'GRI' });
-    await this.sendCommand({ cmd: 'GB' });
-    await this.sendCommand({ cmd: 'GT' });
-    await this.sendCommand({ cmd: 'GP' });
-    await this.sendCommand({ cmd: 'GLP' });
-    await this.sendCommand({ cmd: 'GQS' });
-    await this.sendCommand({ cmd: 'GQP' });
-    await this.sendCommand({ cmd: 'GTF' });
-    await this.sendCommand({ cmd: 'GF' });
+    await this.getDeviceInfo();
+    await this.getConfiguredDeviceName();
+    await this.getInfo();
+    await this.getBattery();
+    await this.getTemperature();
+    await this.getPower();
+    await this.getProfile();
+    await this.getQSession();
+    await this.getQueryParam();
+    await this.getTagFocus();
+    await this.getRegion();
   }
   
   async requestFileTransfer(): Promise<void> {
+    if (this.otaToken) throw new Error('Firmware update in progress; batch file transfers are paused.');
     if (!this.device || !this.device.gatt?.connected) {
         throw new Error('Device not connected');
     }

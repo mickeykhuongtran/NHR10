@@ -83,6 +83,7 @@ const bumpSettingsSyncRevision = (settings: Settings, key: SettingsSyncKey): Set
 };
 
 export const useRFIDConnection = () => {
+  const updatingRef = useRef(false);
   const [status, setStatus] = useState<ConnectionStatus>('disconnected');
   const [inventoryActive, setInventoryActiveState] = useState(false);
   const [inventoryMode, setInventoryModeState] = useState<InventoryMode>('idle');
@@ -93,6 +94,8 @@ export const useRFIDConnection = () => {
   const inventoryActiveRef = useRef(false);
   const inventoryModeRef = useRef<InventoryMode>('idle');
   const heartbeatTimeoutReportedRef = useRef(false);
+  const connectionSyncGenerationRef = useRef(0);
+  useEffect(() => () => { connectionSyncGenerationRef.current += 1; }, []);
   const [settings, setSettings] = useState<Settings>({
     power: 30,
     buzzer: true,
@@ -102,7 +105,8 @@ export const useRFIDConnection = () => {
     qValue: 4,
     session: 1,
     scanParams: { interval: 0, dwell: 0, count: 0 },
-    version: '1.0.0',
+    version: '',
+    moduleVersion: '',
     temperature: 0,
     batterySnapshot: null,
     deviceInfo: '',
@@ -130,6 +134,8 @@ export const useRFIDConnection = () => {
       deviceInfo: '',
       deviceName: '',
       deviceCanonicalId: '',
+      version: '',
+      moduleVersion: '',
     }));
   }, []);
 
@@ -176,6 +182,7 @@ export const useRFIDConnection = () => {
   }, [markDeviceActivity]);
 
   const markDeviceOffline = useCallback((reason = 'Device battery heartbeat timeout') => {
+    if (updatingRef.current) return;
     if (heartbeatTimeoutReportedRef.current) return;
     if (bleService.isIntentionalUnpairPending()) return;
 
@@ -190,6 +197,7 @@ export const useRFIDConnection = () => {
   }, [addLog, clearDeviceTelemetry, resetConnectionTracking]);
 
   const handleDataReceived = useCallback((data: any) => {
+    if (updatingRef.current) return;
     markDeviceActivity(data.cmd);
 
     // 3. Settings Responses
@@ -233,10 +241,10 @@ export const useRFIDConnection = () => {
         }
     }
     if (data.cmd === 'GRI') {
-        const power = parseFiniteNumber(data.pwr);
+        const power = parseFiniteNumber(data.power ?? data.pwr);
         setSettings(s => ({
             ...s,
-            version: data.ver ?? s.version,
+            ...(typeof data.ver === 'string' && data.ver.trim() ? { moduleVersion: data.ver.trim() } : {}),
             ...(power !== null ? {
                 power,
                 syncRevision: bumpSettingsSyncRevision(s, 'power'),
@@ -245,7 +253,6 @@ export const useRFIDConnection = () => {
     }
     if (data.cmd === 'GT') setSettings(s => ({ ...s, temperature: data.val }));
     if (data.cmd === 'GB') {
-        setStatus(current => current === 'connecting' ? 'connected' : current);
         const batterySnapshot = parseBatterySnapshot(data);
         if (batterySnapshot) {
             markBatteryHeartbeat();
@@ -326,26 +333,44 @@ export const useRFIDConnection = () => {
   }, [addLog, markBatteryHeartbeat, markDeviceActivity]);
 
   const handleConnectionStatusChange = useCallback((nextStatus: ConnectionStatus, reason?: string) => {
+    if (updatingRef.current) return;
     if (nextStatus === 'connecting') {
+      connectionSyncGenerationRef.current += 1;
       setStatus('connecting');
       return;
     }
 
     if (nextStatus === 'connected') {
-      const connectedAt = Date.now();
-      lastBatteryHeartbeatRef.current = connectedAt;
-      lastDeviceActivityRef.current = connectedAt;
-      lastLiveTagsAtRef.current = null;
-      // getSettings() below already queues one GB request for the reconnect.
-      lastBatteryPollAtRef.current = connectedAt;
-      heartbeatTimeoutReportedRef.current = false;
-      setStatus('connected');
-      void bleService.getSettings().catch((error: any) => {
-        addLog(`State sync after reconnect failed: ${error.message}`, 'error');
-      });
+      const syncGeneration = ++connectionSyncGenerationRef.current;
+      setStatus('connecting');
+      void (async () => {
+        try {
+          await bleService.getSettings();
+          if (syncGeneration !== connectionSyncGenerationRef.current) return;
+          const connectedAt = Date.now();
+          lastBatteryHeartbeatRef.current = connectedAt;
+          lastDeviceActivityRef.current = connectedAt;
+          lastLiveTagsAtRef.current = null;
+          lastBatteryPollAtRef.current = connectedAt;
+          heartbeatTimeoutReportedRef.current = false;
+          setStatus('connected');
+        } catch (error: any) {
+          if (syncGeneration !== connectionSyncGenerationRef.current) return;
+          if (bleService.isIntentionalUnpairPending()) {
+            addLog('Device unpair is in progress; waiting for peripheral disconnect.', 'info');
+            return;
+          }
+          bleService.disconnect();
+          resetConnectionTracking();
+          clearDeviceTelemetry();
+          setStatus('error');
+          addLog(`State sync after reconnect failed: ${error.message}`, 'error');
+        }
+      })();
       return;
     }
 
+    connectionSyncGenerationRef.current += 1;
     heartbeatTimeoutReportedRef.current = true;
     resetConnectionTracking();
     setStatus(nextStatus);
@@ -356,6 +381,8 @@ export const useRFIDConnection = () => {
   }, [addLog, clearDeviceTelemetry, resetConnectionTracking]);
 
   const connect = async () => {
+    if (updatingRef.current) return;
+    const syncGeneration = ++connectionSyncGenerationRef.current;
     setStatus('connecting');
     heartbeatTimeoutReportedRef.current = false;
     const now = Date.now();
@@ -370,11 +397,7 @@ export const useRFIDConnection = () => {
     clearDeviceTelemetry();
     try {
       await bleService.connect();
-      const connectedAt = Date.now();
-      lastBatteryHeartbeatRef.current = connectedAt;
-      lastDeviceActivityRef.current = connectedAt;
-      // The initialization sequence below explicitly requests one GB snapshot.
-      lastBatteryPollAtRef.current = connectedAt;
+      if (syncGeneration !== connectionSyncGenerationRef.current) return;
       const identity = bleService.getDeviceIdentity();
       const deviceLabel = formatDeviceDisplayName(
         bleService.getDeviceName(),
@@ -389,28 +412,23 @@ export const useRFIDConnection = () => {
           ...(identity?.firmware ? { version: identity.firmware } : {}),
         }));
       }
+      // Keep controls and polling paused until RF replies complete the sync.
+      await bleService.getSettings();
+      if (syncGeneration !== connectionSyncGenerationRef.current) return;
+      const connectedAt = Date.now();
+      lastBatteryHeartbeatRef.current = connectedAt;
+      lastDeviceActivityRef.current = connectedAt;
+      lastBatteryPollAtRef.current = connectedAt;
       setStatus('connected');
       addLog(`Connected to ${deviceLabel || 'NHR-10'}`, 'info');
-      
-      // Init Settings
-      await bleService.getDeviceInfo();
-      await bleService.getConfiguredDeviceName();
-      await bleService.getInfo();
-      lastBatteryPollAtRef.current = Date.now();
-      await bleService.getBattery();
-      await bleService.getPower();
-      await bleService.getProfile();
-      await bleService.getQSession();
-      await bleService.getQueryParam();
-      await bleService.getTagFocus();
-      await bleService.getRegion();
-      await bleService.getTemperature();
 
     } catch (e: any) {
+      if (syncGeneration !== connectionSyncGenerationRef.current) return;
       if (bleService.isIntentionalUnpairPending()) {
         addLog('Device unpair is in progress; waiting for peripheral disconnect.', 'info');
         return;
       }
+      bleService.disconnect();
       lastBatteryHeartbeatRef.current = null;
       lastDeviceActivityRef.current = null;
       lastLiveTagsAtRef.current = null;
@@ -427,6 +445,8 @@ export const useRFIDConnection = () => {
   };
 
   const disconnect = () => {
+    if (updatingRef.current) return;
+    connectionSyncGenerationRef.current += 1;
     heartbeatTimeoutReportedRef.current = true;
     resetConnectionTracking();
     bleService.disconnect();
@@ -435,6 +455,7 @@ export const useRFIDConnection = () => {
   };
 
   const getBatteryPollInterval = useCallback((): number | null => {
+    if (updatingRef.current) return null;
     const mode = inventoryModeRef.current;
     if (mode === 'batch') return BATCH_BATTERY_POLL_INTERVAL_MS;
     if (mode === 'batchSaving') return null;
@@ -453,6 +474,7 @@ export const useRFIDConnection = () => {
 
     if (status === 'connected') {
       const pollBattery = () => {
+        if (updatingRef.current) return;
         if (inventoryModeRef.current === 'batchSaving') return;
         lastBatteryPollAtRef.current = Date.now();
         void bleService.getBattery().catch(e => console.error("Battery poll failed", e));
@@ -467,6 +489,7 @@ export const useRFIDConnection = () => {
 
       if (inventoryMode === 'idle') {
         temperaturePollId = window.setInterval(() => {
+          if (updatingRef.current) return;
           void bleService.getTemperature().catch(e => console.error("Temp poll failed", e));
         }, TEMPERATURE_POLL_INTERVAL_MS);
       }
@@ -482,6 +505,7 @@ export const useRFIDConnection = () => {
     if (status !== 'connected') return;
 
     const heartbeatCheckId = window.setInterval(() => {
+      if (updatingRef.current) return;
       const now = Date.now();
       const mode = inventoryModeRef.current;
       if (mode === 'batchSaving') {
@@ -509,7 +533,21 @@ export const useRFIDConnection = () => {
     return () => window.clearInterval(heartbeatCheckId);
   }, [markDeviceOffline, status]);
 
+  const beginFirmwareUpdate = useCallback(() => {
+    updatingRef.current = true;
+    ++connectionSyncGenerationRef.current;
+    resetConnectionTracking();
+    setStatus('updating');
+  }, [resetConnectionTracking]);
+
+  const endFirmwareUpdate = useCallback((connected: boolean) => {
+    updatingRef.current = false;
+    handleConnectionStatusChange(connected ? 'connected' : 'disconnected');
+  }, [handleConnectionStatusChange]);
+
   return {
+    beginFirmwareUpdate,
+    endFirmwareUpdate,
     status,
     settings,
     setSettings,

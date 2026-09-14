@@ -1,5 +1,5 @@
 
-export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
+export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'updating' | 'error';
 
 export type ScanMode = 'interactive' | 'batch';
 
@@ -105,6 +105,8 @@ export interface Settings {
     append?: number;
   };
   version: string;
+  /** Firmware inside the purchased UHF module, reported by GRI.ver. */
+  moduleVersion?: string;
   temperature: number;
   batterySnapshot: BatterySnapshot | null;
   /** Short, human-readable name shown in the UI (for example NHR10-8658A8). */
