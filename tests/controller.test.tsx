@@ -35,6 +35,7 @@ const fixture = (): React.ComponentProps<typeof DashboardLayout> => ({
     scanParams: { interval: 30, dwell: 2, count: 0 }, version: 'test', temperature: 24,
     batterySnapshot: null, deviceInfo: '', deviceName: '', deviceCanonicalId: '',
   },
+  scanExclusions: { tags: [], stats: { visibleTags: 0, totalReads: 0, readsPerSecond: 0, uniquePerSecond: 0, averageRssi: null, peakRssi: null }, excludeTag: vi.fn(), restoreTag: vi.fn(), restoreAll: vi.fn(), clear: vi.fn() },
   tags: [], logs: [], scanStats: { visibleTags: 0, totalReads: 0, readsPerSecond: 0, uniquePerSecond: 0, averageRssi: null, peakRssi: null },
   isScanning: false, scanStartedAt: null, scanStoppedAt: null, removeStaleTags: false, staleRemoveMs: 3000,
   onChangeRemoveStaleTags: vi.fn(), onChangeStaleRemoveMs: vi.fn(), onConnect: vi.fn(), onDisconnect: vi.fn(),
@@ -47,11 +48,13 @@ const fixture = (): React.ComponentProps<typeof DashboardLayout> => ({
   isFileTransferring: false, transferProgress: 0, transferStatus: 'idle', onApplyPreset: vi.fn(), onShowPopup: vi.fn(),
 });
 
-it('starts with the guided scan workflow and keeps engineering tools collapsed', () => {
+it('starts with the EPC inventory focused and keeps optional guidance and engineering tools collapsed', () => {
   render(<DashboardLayout {...fixture()} />);
   expect(container.querySelector('h1')?.textContent).toBe('Scan tags');
   expect(button('Start scan').disabled).toBe(true);
-  expect(container.querySelector('#scan-guide')).not.toBeNull();
+  expect(container.querySelector('#scan-guide')).toBeNull();
+  expect(button('Quick guide')).not.toBeNull();
+  expect(container.querySelector('[aria-label="Tag results"]')?.textContent).toContain('Primary workspace');
   expect(container.textContent).not.toContain('Develop');
   expect(buttons().some(b => b.textContent === 'Diagnostics')).toBe(false);
   click('Advanced');

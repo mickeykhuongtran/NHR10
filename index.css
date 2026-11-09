@@ -40,6 +40,7 @@
   .controller-button { min-height: 40px; }
   .controller-input { min-height: 42px; }
   .page-content { display: flex; height: 100%; min-height: 0; flex-direction: column; gap: 24px; padding: 28px 32px; overflow-y: auto; scrollbar-gutter: stable; }
+  .scan-page { gap: 16px; }
   .page-content > * { flex-shrink: 0; }
   .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: #758194; }
   .status-pill { display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 500; background: #f1f3f5; color: #64748b; }
@@ -57,7 +58,11 @@
   .scan-metrics { display: grid; grid-template-columns: 1.25fr 1fr 1fr 1fr; background: white; border: 1px solid #e4e7ec; border-radius: 10px; }
   .scan-metric { padding: 20px 24px; border-right: 1px solid #edf0f4; }
   .scan-metric:last-child { border: 0; }
+  .scan-metrics-compact { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid #e4e7ec; background: #f8fafc; }
+  .scan-metric-compact { min-width: 0; padding: 10px 20px; border-right: 1px solid #e8edf3; }
+  .scan-metric-compact:last-child { border-right: 0; }
   .scan-table-row { display: grid; grid-template-columns: 44px minmax(250px,1fr) 116px 90px 170px; align-items: center; min-width: 720px; padding: 0 20px; border-bottom: 1px solid #eef0f3; font-size: 13px; }
+  .scan-table-tracked { grid-template-columns: 44px minmax(250px,1fr) 150px 116px 90px 170px; min-width: 870px; }
   .text-action { color: #2563eb; font-size: 13px; padding: 7px 8px; border-radius: 5px; white-space: nowrap; }
   .text-action:hover { background: #eff5ff; }
   .notification-region { position: fixed; z-index: 220; bottom: 24px; right: 24px; width: min(390px, calc(100vw - 32px)); pointer-events: none; }
@@ -84,10 +89,15 @@
 }
 @media (max-width: 639px) {
   .page-content { padding: 20px 16px; gap: 20px; }
+  .scan-page { gap: 14px; }
   .scan-metrics { grid-template-columns: 1fr 1fr; }
   .scan-metric { padding: 16px; }
   .scan-metric:nth-child(2) { border-right: 0; }
   .scan-metric:nth-child(-n+2) { border-bottom: 1px solid #edf0f4; }
+  .scan-metrics-compact { grid-template-columns: 1fr 1fr; }
+  .scan-metric-compact { padding: 10px 14px; }
+  .scan-metric-compact:nth-child(2) { border-right: 0; }
+  .scan-metric-compact:nth-child(-n+2) { border-bottom: 1px solid #e8edf3; }
   .guide-strip { grid-template-columns: 1fr; gap: 16px; padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
