@@ -6,7 +6,7 @@ import { ScannerTab } from '../components/dashboard/ScannerTab';
 
 vi.mock('react-virtualized-auto-sizer', () => ({ default: ({ children }: any) => children({ height: 600, width: 1000 }) }));
 vi.mock('../services/bleService', () => ({ bleService: {
-  resumeLiveTags: vi.fn(), suspendLiveTags: vi.fn(), startScan: vi.fn(), stopScan: vi.fn(),
+  resumeLiveTags: vi.fn(), suspendLiveTags: vi.fn(), startScan: vi.fn(), startBatch: vi.fn(), stopScan: vi.fn(),
 } }));
 
 const A = 'E20000000000000000000001';
@@ -20,7 +20,7 @@ let container: HTMLDivElement;
 function Harness({ showScanner = true }: { showScanner?: boolean }) {
   scan = useScanLogic(noop);
   return showScanner ? <ScannerTab
-    isConnected isConnecting={false} isBusy={false} onConnect={noop}
+    isConnected isBusy={false} mode="epc" onChangeMode={noop}
     isScanning={scan.isScanning} activeScanType={scan.activeScanType}
     scanStartedAt={scan.scanStartedAt} scanStoppedAt={scan.scanStoppedAt}
     removeStaleTags={scan.removeStaleTags} staleRemoveMs={scan.staleRemoveMs}
@@ -183,6 +183,9 @@ it('does not count duplicate totals as rereads and handles device counter resets
   receive([A, -50, 1, 4]); advance(520);
   // Cumulative firmware totals recover reads omitted from a notification.
   expect(metric('Total reads')).toBe('4');
+  receive([A, -50, 1, 1]); advance(520);
+  receive([A, -50, 1, 1]); advance(520);
+  expect(metric('Total reads')).toBe('6');
 });
 
 it('keeps final counts and zero rates after stopping, ignoring late packets', () => {
@@ -211,4 +214,15 @@ it('renders tracked status and clear action in the mobile card view', () => {
   expect(container.querySelectorAll('article')).toHaveLength(2);
   expect(container.querySelector('article')?.textContent).toContain('Not read yet');
   Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+});
+
+it.each(['S','SB'])('shows no scan until the reader acknowledges %s', async cmd => {
+  control('X');
+  await act(async () => { if (cmd === 'S') await scan.startScan(); else await scan.startBatch(); });
+  expect(scan.isScanning).toBe(false);
+  act(() => scan.handleDataReceived({cmd,status:'err',msg:'charging'}));
+  expect(scan.isScanning).toBe(false);
+  act(() => scan.handleDataReceived({cmd,status:'ok'}));
+  expect(scan.isScanning).toBe(true);
+  expect(scan.activeScanType).toBe(cmd === 'S' ? 'interactive' : 'batch');
 });

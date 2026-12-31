@@ -107,3 +107,7 @@ rollback; same-reader reconnection; and normal scan/settings/history operations
 before and after updating. Record actual throughput and repeated-run failures.
 Automated mocks and browser layout checks do not establish physical-device timing
 or power-loss behavior.
+
+## A01 engineering maintenance
+
+For an OTA-enabled A01 reader, select the approved .nhrota file in engineering mode and use BLE. The console package digest identifies the build, including v02 dual mode. The web client checks the two-digit A01 revision separately from product SemVer. Use the Windows FCC console for first installation from product firmware. In LAB the commercial controls stay locked. Exit LAB over USB to return to NORMAL. Leave the trigger untouched throughout the update.

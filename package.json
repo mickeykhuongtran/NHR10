@@ -11,6 +11,7 @@
     "test": "node ./node_modules/vitest/vitest.mjs run"
   },
   "dependencies": {
+    "@fontsource-variable/source-sans-3": "^6.0.1",
     "@zxing/browser": "^0.2.0",
     "lucide-react": "^0.562.0",
     "react": "^19.2.3",

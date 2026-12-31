@@ -47,6 +47,8 @@ export interface OtaBleSession {
 }
 // --------------------------------------
 
+import { decodeAdvanced, supportsNative, supportsSessions, type Wire } from '../utils/gen2';
+
 const SERVICE_UUID = '000000ff-0000-1000-8000-00805f9b34fb';
 const CHAR_CMD_UUID = '0000ff01-0000-1000-8000-00805f9b34fb';
 const CHAR_FILE_REQ_UUID = '0000ff02-0000-1000-8000-00805f9b34fb';
@@ -102,6 +104,7 @@ type PendingIdentityVerification = {
 };
 type PendingCommandResponse = {
   command: string;
+  capture?: (reply: Wire) => void;
   resolve: (deviceError?: Error) => void;
   reject: (error: Error) => void;
   timeoutId: number;
@@ -157,6 +160,7 @@ class BLEService {
   private activeCommandWrite: Promise<string> | null = null;
   private lastCommandWriteAt = 0;
   private acceptLiveTags = false;
+  private settingsAfterBatch = false;
   private liveTagsFlushTimer: number | null = null;
   private liveTagsLastFlushAt = 0;
   private pendingLiveTagsSeq = 0;
@@ -583,6 +587,7 @@ class BLEService {
   }
 
   private clearGattState() {
+    this.settingsAfterBatch = false;
     this.finishCommandResponse(new Error('BLE link closed before the command replied'));
     this.settleIdentityVerification(
       null,
@@ -612,7 +617,10 @@ class BLEService {
     this.fileSeqEndian = null;
   }
 
-  suspendLiveTags() {
+  suspendLiveTags(deliverPending = false) {
+    // Finish an inventory with all frames already received. OTA, disconnect
+    // and abandoned starts still discard the queue without delivering it.
+    if (deliverPending) this.flushLiveTags();
     this.acceptLiveTags = false;
     this.clearPendingLiveTags();
   }
@@ -693,6 +701,16 @@ class BLEService {
       firstByte === LIVE_TAGS_MAGIC_0 &&
       view.getUint8(1) === LIVE_TAGS_MAGIC_1
     ) {
+      if (view.byteLength >= 4 && [2, 3].includes(view.getUint8(3))) {
+        if (this.otaToken) return;
+        try {
+          this.onDataReceived?.(decodeAdvanced(view));
+        } catch {
+          this.log('Invalid Gen2 report. Check the session and retry.', 'error');
+          this.onDataReceived?.({ cmd: 'gen2_invalid' });
+        }
+        return;
+      }
       if (!this.acceptLiveTags) {
         return;
       }
@@ -742,6 +760,16 @@ class BLEService {
         }
       }
 
+      if (data.cmd === 'GSSTAT' && data.mode === 'batch' &&
+          ['starting', 'scanning', 'stopping', 'saving'].includes(data.state)) {
+        this.settingsAfterBatch = true;
+      }
+      if (this.settingsAfterBatch && data.cmd === 'SAVE' && data.mode === 'batch' &&
+          ['saved','save_failed'].includes(data.state)) {
+        this.settingsAfterBatch = false;
+        void this.getSettings().catch(e => this.log('Refresh after offline Batch failed: ' + e.message, 'error'));
+      }
+
       if (data.cmd === 'live_tags') {
         if (!this.acceptLiveTags) {
           return;
@@ -758,11 +786,15 @@ class BLEService {
       }
 
       if (data.cmd === this.pendingCommandResponse?.command) {
-        const failed = ['err', 'error'].includes(String(data.status ?? '').toLowerCase()) || data.ok === false;
+        const status = String(data.status ?? data.state ?? '').toLowerCase();
+        const start = data.cmd === 'S' || data.cmd === 'SB' || data.cmd === 'SCN';
+        const failed = ['err', 'error'].includes(status) || data.ok === false ||
+          (start && (!['', 'ok', 'started'].includes(status) || (data.err !== undefined && data.err !== 0)));
         const reason = data.code === 'updating'
           ? 'Firmware update in progress; finish the update before controlling RFID'
           : `${data.cmd} failed: ${data.code ?? data.msg ?? data.status ?? 'device error'}`;
-        this.finishCommandResponse(failed ? new Error(reason) : undefined, true);
+        if (!failed) this.pendingCommandResponse?.capture?.(data);
+        this.finishCommandResponse(failed ? Object.assign(new Error(reason), { deviceReply: true }) : undefined, true);
       }
 
       if (this.otaToken) return;
@@ -1186,7 +1218,10 @@ class BLEService {
 
   async getQueryParam() { return this.requestCommand('GQP'); }
   async getTagFocus() { return this.requestCommand('GTF'); }
-  async getRegion() { return this.requestCommand('GF'); }
+  async getRegion() {
+    if (supportsNative(this.identity?.firmware)) return this.queueCommand({ cmd: 'GF', mode: 'native' }, 'GF');
+    return this.requestCommand('GF');
+  }
 
   async setPower(dbm: number) { return this.sendCommand({ cmd: 'SP', val: dbm }); }
   
@@ -1235,7 +1270,7 @@ class BLEService {
     this.clearPendingLiveTags();
     this.acceptLiveTags = true;
     try {
-      await this.sendCommand({ cmd: 'S' });
+      await this.requestCommand('S');
     } catch (error) {
       this.suspendLiveTags();
       throw error;
@@ -1249,7 +1284,7 @@ class BLEService {
   
   async startBatch() {
     this.suspendLiveTags();
-    return this.sendCommand({ cmd: 'SB' });
+    return this.requestCommand('SB');
   }
   async stopBatch() {
     this.suspendLiveTags();
@@ -1263,21 +1298,36 @@ class BLEService {
   async locateTag(epc: string) { return this.sendCommand({ cmd: 'F', val: epc }); }
 
   async showPopup(content: string, time: number, beep: boolean) {
-    const safeContent = content.substring(0, 15);
+    if (content.includes('\0') || new TextEncoder().encode(content).length > 15)
+      throw new Error('The display message must fit in 15 UTF-8 bytes.');
+    const safeContent = content;
     return this.sendCommand({ cmd: 'POPUP', content: safeContent, time, beep });
   }
 
   async writeEpc(targetEpc: string, newEpc: string, password = "00000000") { 
+    if (supportsNative(this.identity?.firmware)) {
+      if (password !== '00000000') throw new Error('This build supports only the zero access password.');
+      if (!/^(?:[0-9a-f]{4}){0,15}$/i.test(targetEpc) || !/^(?:[0-9a-f]{4}){1,15}$/i.test(newEpc))
+        throw new Error('EPC fields must fit 15 complete hex words.');
+      return this.sendCommand({ cmd:'WE', epc:targetEpc, new:newEpc });
+    }
     return this.sendCommand({ cmd: 'WE', epc: targetEpc, new: newEpc, pwd: password }); 
   }
   
   async writeData(epc: string, mem: number, ptr: number, data: string, password = "00000000") {
+    if (supportsNative(this.identity?.firmware)) {
+      if (password !== '00000000') throw new Error('This build supports only the zero access password.');
+      if (!/^(?:[0-9a-f]{4}){0,15}$/i.test(epc) || !/^(?:[0-9a-f]{4}){1,32}$/i.test(data)
+          || ![0,1,2,3].includes(mem) || !Number.isInteger(ptr) || ptr<0 || ptr>255)
+        throw new Error('Check the EPC, memory bank, word address and data length.');
+      return this.sendCommand({ cmd:'WD', epc, mem, ptr, data });
+    }
     return this.sendCommand({ cmd: 'WD', epc, mem, ptr, data, pwd: password });
   }
 
   async saveConfig() { return this.sendCommand({ cmd: 'SAVE' }); }
 
-  // Setters/scan commands keep their existing ACK/read-back handling in the UI.
+  // Setters use UI readback. S and SB also wait for the FF01 result.
   async sendCommand(command: object): Promise<void> {
     return this.queueCommand(command);
   }
@@ -1295,7 +1345,7 @@ class BLEService {
     else pending.resolve(error);
   }
 
-  private waitForCommandResponse(command: string): Promise<Error | undefined> {
+  private waitForCommandResponse(command: string, capture?: (reply: Wire) => void): Promise<Error | undefined> {
     return new Promise((resolve, reject) => {
       const timeoutId = window.setTimeout(() => {
         const error = new Error(`${command}: no firmware response within ${COMMAND_RESPONSE_TIMEOUT_MS / 1000}s. Reconnect after checking the device.`);
@@ -1305,13 +1355,20 @@ class BLEService {
         this.disconnect();
         this.onConnectionStatus?.('error', error.message);
       }, COMMAND_RESPONSE_TIMEOUT_MS);
-      this.pendingCommandResponse = { command, resolve, reject, timeoutId };
+      this.pendingCommandResponse = { command, resolve, reject, timeoutId, capture };
     });
   }
 
   // Keep a GET in the queue until its matching firmware reply, not only the
   // ATT write response (which means the ESP accepted it into its own queue).
-  private async queueCommand(command: object, responseCommand?: string): Promise<void> {
+  async exchange(command: Wire): Promise<Wire> {
+    let reply: Wire | undefined;
+    await this.queueCommand(command, command.cmd, data => { reply = data; });
+    if (!reply) throw new Error('Command cancelled before acknowledgement.');
+    return reply;
+  }
+
+  private async queueCommand(command: object, responseCommand?: string, capture?: (reply: Wire) => void): Promise<void> {
     if (this.otaToken) throw new Error('Firmware update starting or in progress; RFID commands are paused.');
     if (!this.charCmd) throw new Error('Not connected');
     if (this.intentionalUnpair) return;
@@ -1345,7 +1402,7 @@ class BLEService {
           // Register before writing: notifications may arrive before the
           // browser resolves writeValueWithResponse(). Consume both promises
           // immediately, including failures while a GATT write is outstanding.
-          const response = responseCommand ? this.waitForCommandResponse(responseCommand) : Promise.resolve();
+          const response = responseCommand ? this.waitForCommandResponse(responseCommand, capture) : Promise.resolve();
           const write = this.writeCharacteristicValue(this.charCmd, data);
           this.activeCommandWrite = write;
           const clearWrite = () => { if (this.activeCommandWrite === write) this.activeCommandWrite = null; };
@@ -1372,7 +1429,20 @@ class BLEService {
   // Get Settings: Sends a sequence of commands to fetch device state
   async getSettings(): Promise<void> {
     await this.getDeviceInfo();
+    if (/^nhr10-c-fct\.a01\.v\d{2}$/.test(this.identity?.firmware ?? '')) {
+      await this.sendCommand({ cmd: 'FCT' });
+    }
     await this.getConfiguredDeviceName();
+    // Offline Batch keeps the RF module occupied. Never restart it or query
+    // RF settings before the previous run has finished saving.
+    if (supportsSessions(this.identity?.firmware)) {
+      const state = await this.exchange({cmd:'GSSTAT'});
+      if (state.mode === 'batch' && ['starting','scanning','stopping','saving'].includes(String(state.state))) {
+        await this.getBattery();
+        return;
+      }
+      if (state.state !== 'idle') throw new Error('Reader is ' + state.state + '. Check the reader before reconnecting.');
+    }
     await this.getInfo();
     await this.getBattery();
     await this.getTemperature();

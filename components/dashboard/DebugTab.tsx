@@ -42,14 +42,16 @@ export const DebugTab: React.FC<DebugTabProps> = ({ logs, settings, status, isBu
     ['Connection', status],
     ['Canonical ID', settings.deviceCanonicalId || 'Not available'],
     ['Firmware', connected ? settings.version || 'Not reported' : 'Not connected'],
-    ['Battery', battery ? `${battery.voltageMv} mV · ${battery.stale ? 'Stale' : 'Latest sample'}` : 'Not reported'],
+    ['RFID module firmware', connected ? settings.moduleVersion || 'Not reported' : 'Not connected'],
+    ['Battery', battery ? `${battery.stale ? 'Unavailable or stale' : `${battery.visualPercent}%${battery.full ? ' · Full' : ''}`}${battery.batteryVoltageMv !== undefined ? ` · ${battery.batteryVoltageMv} mV` : ''} · ${battery.gaugeSource === 'firmware' ? `Device estimate (${battery.source ?? 'unknown'})` : 'Legacy voltage estimate'}` : 'Not reported'],
+    ['FETOUT / GPIO7', battery ? `${battery.voltageMv} mV` : 'Not reported'],
     ['Temperature', connected ? `${settings.temperature} °C` : 'Not available'],
     ['Charger', battery ? `${battery.chargePhase ?? 'Unknown'}${battery.chargerFaultMask !== undefined ? ' · Fault mask ' + battery.chargerFaultMask : ''}` : 'Not reported'],
   ];
   return <div className="page-content">
-    <PageHeader title="Diagnostics" subtitle="Inspect device status, reproduce an issue, and export a report for service." actions={<Button variant="outline" onClick={onDownloadHistory}>Export service report</Button>} />
+    <PageHeader titleInDock title="Diagnostics" actions={<Button variant="outline" onClick={onDownloadHistory}>Export service report</Button>} />
     <section className="shrink-0 rounded-xl border border-slate-200 bg-white p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-base font-semibold">{settings.deviceName || 'NHR-10 reader'}</h2><p className="mt-1 text-xs text-slate-500">Live device information · Battery gauge is derived from voltage</p></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-base font-semibold">{settings.deviceName || 'NHR-10 reader'}</h2><p className="mt-1 text-xs text-slate-500">Live device information · Battery estimate follows device telemetry</p></div>
         <Button variant="outline" disabled={pending || isBusy || status === 'connecting'} onClick={connected ? () => void run(() => bleService.getSettings()) : onConnect}>{connected ? 'Refresh device info' : status === 'connecting' ? 'Connecting…' : 'Connect device'}</Button>
       </div>
       <dl className="mt-5 grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">{telemetry.map(([label, value]) => <div key={label}><dt className="text-xs text-slate-400">{label}</dt><dd className="mt-1 break-all font-mono text-sm text-slate-700">{value}</dd></div>)}</dl>

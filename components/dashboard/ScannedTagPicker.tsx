@@ -12,24 +12,26 @@ interface ScannedTagPickerProps {
 
 export function ScannedTagPicker({ tags, selectedEpc, onSelect, disabled, error }: ScannedTagPickerProps) {
   const id = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [placement, setPlacement] = useState({ above: false, height: 224 });
-  const matches = useMemo(() => tags.filter(tag => tag.epc.toUpperCase().includes(query)), [tags, query]);
+  const options = useMemo(() => tags, [tags]);
   const hasTags = tags.length > 0;
   const expanded = open && hasTags && !disabled;
-  const highlighted = Math.min(activeIndex, matches.length - 1);
+  const highlighted = Math.min(activeIndex, options.length - 1);
 
   useEffect(() => { if (!hasTags || disabled) setOpen(false); }, [hasTags, disabled]);
+  useEffect(() => {
+    if (selectedEpc && !tags.some(tag => tag.epc === selectedEpc)) onSelect('');
+  }, [tags, selectedEpc, onSelect]);
   useLayoutEffect(() => {
     if (!expanded) return;
-    const input = inputRef.current!;
-    const main = input.closest('main');
+    const trigger = triggerRef.current!;
+    const main = trigger.closest('main');
     const place = () => {
-      const anchor = input.getBoundingClientRect();
+      const anchor = trigger.getBoundingClientRect();
       const bounds = main?.getBoundingClientRect();
       const viewport = window.visualViewport;
       const top = Math.max(bounds?.top ?? 0, viewport?.offsetTop ?? 0);
@@ -58,27 +60,26 @@ export function ScannedTagPicker({ tags, selectedEpc, onSelect, disabled, error 
     else if (option.offsetTop + option.offsetHeight > list.scrollTop + list.clientHeight) {
       list.scrollTop = option.offsetTop + option.offsetHeight - list.clientHeight;
     }
-  }, [expanded, highlighted, matches, placement.height]);
+  }, [expanded, highlighted, options, placement.height]);
 
   const openList = () => {
-    setQuery('');
     setActiveIndex(Math.max(0, tags.findIndex(tag => tag.epc === selectedEpc)));
     setOpen(true);
   };
   const select = (epc: string) => {
     onSelect(epc);
     setOpen(false);
-    inputRef.current?.focus({ preventScroll: true });
+    triggerRef.current?.focus({ preventScroll: true });
   };
-  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+  const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (!hasTags) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       if (!expanded) openList();
-      else setActiveIndex(Math.max(0, Math.min(matches.length - 1, highlighted + (event.key === 'ArrowDown' ? 1 : -1))));
+      else setActiveIndex(Math.max(0, Math.min(options.length - 1, highlighted + (event.key === 'ArrowDown' ? 1 : -1))));
     } else if (event.key === 'Enter' && expanded) {
       event.preventDefault();
-      if (matches[highlighted]) select(matches[highlighted].epc);
+      if (options[highlighted]) select(options[highlighted].epc);
     } else if (event.key === 'Escape' && expanded) {
       event.preventDefault();
       setOpen(false);
@@ -88,33 +89,24 @@ export function ScannedTagPicker({ tags, selectedEpc, onSelect, disabled, error 
   return <div className="w-full" onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
   }}>
-    <label htmlFor={id} className="mb-2 block text-sm font-medium text-slate-600">Target EPC</label>
+    <label id={`${id}-label`} htmlFor={id} className="mb-2 block text-sm font-medium text-slate-600">Target EPC</label>
     <div className="relative">
-      <input ref={inputRef} id={id} value={selectedEpc} disabled={disabled} placeholder="EPC of the tag to update" autoComplete="off" spellCheck={false}
-        role={hasTags ? 'combobox' : undefined} aria-autocomplete={hasTags ? 'list' : undefined}
-        aria-expanded={hasTags ? expanded : undefined} aria-controls={expanded ? `${id}-options` : undefined}
+      <button ref={triggerRef} id={id} type="button" disabled={disabled || !hasTags}
+        role="combobox" aria-labelledby={`${id}-label`} aria-readonly="true" aria-haspopup="listbox"
+        aria-expanded={expanded} aria-controls={expanded ? `${id}-options` : undefined}
         aria-activedescendant={expanded && highlighted >= 0 ? `${id}-option-${highlighted}` : undefined}
         aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined}
-        className={`controller-input w-full rounded-lg border bg-white px-3 py-2 font-mono text-sm placeholder-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/10 ${hasTags ? 'pr-12' : ''} ${error ? 'border-red-500 text-red-700' : 'border-slate-200 text-slate-900 focus:border-blue-500'}`}
-        onKeyDown={onKeyDown} onChange={event => {
-          const value = event.target.value.replace(/\s/g, '').toUpperCase();
-          onSelect(value);
-          setQuery(value);
-          setActiveIndex(0);
-          setOpen(hasTags);
-        }} />
-      {hasTags && <button type="button" disabled={disabled} aria-label="Choose from scanned tags" aria-haspopup="listbox" aria-expanded={expanded} aria-controls={expanded ? `${id}-options` : undefined}
-        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-slate-500 hover:bg-slate-50 hover:text-blue-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
-        onClick={() => { inputRef.current?.focus({ preventScroll: true }); if (expanded) setOpen(false); else openList(); }}>
-        <ChevronDown size={18} aria-hidden="true" className={expanded ? 'rotate-180' : ''} />
-      </button>}
+        className={`controller-input flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border bg-white px-3 py-2 text-left font-mono text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 ${error ? 'border-red-500 text-red-700' : 'border-slate-200 text-slate-900 focus:border-blue-500'}`}
+        onKeyDown={onKeyDown} onClick={() => { if (expanded) setOpen(false); else openList(); }}>
+        <span className={selectedEpc ? 'break-all' : 'font-sans text-slate-400'}>{selectedEpc || (hasTags ? 'Select a scanned EPC' : 'No scanned EPC available')}</span>
+        <ChevronDown size={18} aria-hidden="true" className={`shrink-0 text-slate-500 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+      </button>
       {expanded && <div className={`absolute inset-x-0 z-20 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg ${placement.above ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
-        <div className="flex justify-between gap-2 border-b border-slate-100 px-3 py-2 text-xs text-slate-500"><span>Scan tags</span><span>{matches.length === tags.length ? `${tags.length} tags` : `${matches.length} / ${tags.length}`}</span></div>
+        <div className="flex justify-between gap-2 border-b border-slate-100 px-3 py-2 text-xs text-slate-500"><span>Scanned EPCs</span><span>{tags.length} tags</span></div>
         <ul ref={listRef} id={`${id}-options`} role="listbox" aria-label="Scanned write targets" style={{ maxHeight: placement.height }} className="relative overflow-y-auto overscroll-contain py-1">
-          {matches.map((tag, index) => <li key={tag.epc} id={`${id}-option-${index}`} role="option" aria-selected={selectedEpc === tag.epc}
+          {options.map((tag, index) => <li key={tag.epc} id={`${id}-option-${index}`} role="option" aria-selected={selectedEpc === tag.epc}
             className={`cursor-pointer break-all px-3 py-2.5 font-mono text-xs ${index === highlighted ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50'}`}
             onMouseDown={event => event.preventDefault()} onClick={() => select(tag.epc)}>{tag.epc}</li>)}
-          {matches.length === 0 && <li role="presentation"><p className="px-3 py-3 text-sm text-slate-500" role="status">No scanned EPC matches. You can enter an EPC manually.</p></li>}
         </ul>
       </div>}
     </div>

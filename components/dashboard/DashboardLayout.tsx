@@ -1,6 +1,9 @@
+import type { Gen2Controller } from '../../hooks/useGen2';
+import { canInventory, type ScanMode, type Wire } from '../../utils/gen2';
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Upload } from 'lucide-react';
 import type { FirmwareUpdate } from '../../hooks/useFirmwareUpdate';
+import type { ScanExclusions } from '../../hooks/useScanLogic';
 import { FirmwareUpgradeTab } from './FirmwareUpgradeTab';
 import { useNotifications } from '../../hooks/useNotifications';
 import { SettingsActivity } from '../../hooks/useSettingsActions';
@@ -8,8 +11,8 @@ import { SettingsRequest } from '../../utils/settingsProtocol';
 import { Notification } from '../ui/Notification';
 import { Button } from '../ui/Button';
 import { TopBar } from './TopBar';
+import { Gen2Tab } from './Gen2Tab';
 import { ScannerTab } from './ScannerTab';
-import type { ScanExclusions } from '../../hooks/useScanLogic';
 import { LocateTab } from './LocateTab';
 import { OperationsTab } from './OperationsTab';
 import { SettingsTab } from './SettingsTab';
@@ -18,6 +21,7 @@ import { HistoryTab } from './HistoryTab';
 import { BatchSaveInfo, Settings, ConnectionStatus, Tag, LogEntry, ScanStats, FileTransferStatus, LocateSignalState } from '../../types';
 
 interface DashboardLayoutProps {
+  gen2?: Gen2Controller;
   firmware?: FirmwareUpdate;
   status: ConnectionStatus;
   settings: Settings;
@@ -38,9 +42,9 @@ interface DashboardLayoutProps {
   onConnect: () => void;
   onDisconnect: () => void;
   activeScanType: 'interactive' | 'batch' | null;
-  onStartScan: () => void;
+  onStartScan: (options?: Wire) => void;
   onStopScan: () => void;
-  onStartBatch: () => void;
+  onStartBatch: (options?: Wire) => void;
   onStopBatch: () => void;
   onClearTags: () => void;
   onLocate: (epc: string) => void;
@@ -74,79 +78,139 @@ interface DashboardLayoutProps {
 
 export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
   const [activeTab, setActiveTab] = useState<number>(1);
+  const [expanded, setExpanded] = useState(false);
+  const [scanMode, setScanMode] = useState<ScanMode>('epc');
+  useEffect(() => { setScanMode('epc'); }, [props.status, props.settings.deviceCanonicalId]);
+  // A physical trigger or an offline Batch may start while a timed result is visible.
+  const deviceInventory = props.isScanning || props.isBatchSaving;
+  useEffect(() => { if (deviceInventory) setScanMode('epc'); }, [deviceInventory]);
+  const visibleMode = !deviceInventory && props.status === 'connected' && canInventory(scanMode, props.gen2?.caps)
+    ? scanMode : 'epc';
+  useEffect(() => {
+    if (props.gen2?.stage === 'idle' && !canInventory(scanMode, props.gen2.caps)) setScanMode('epc');
+  }, [props.gen2?.caps, props.gen2?.stage, scanMode]);
+  const scanTab = activeTab === 1;
+  const canExpand = scanTab && props.status === 'connected';
+  const tableFocus = canExpand && expanded;
+  const firmwareVersion = props.status === 'connected' ? props.settings.version?.trim() || 'N/A' : 'N/A';
+
+  useEffect(() => {
+    setExpanded(false);
+  }, [activeTab, props.status, props.settings.deviceCanonicalId]);
+
+  useEffect(() => {
+    if (!tableFocus) return;
+    const exit = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) setExpanded(false);
+    };
+    window.addEventListener('keydown', exit);
+    return () => window.removeEventListener('keydown', exit);
+  }, [tableFocus]);
+
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const { notice, dismiss } = useNotifications(props.logs);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [locateEpc, setLocateEpc] = useState<string>('');
 
   const tabs = [
-    { id: 1, label: 'Scan tags', detail: 'Live inventory' },
-    { id: 2, label: 'Find a tag', detail: 'Signal-guided search' },
-    { id: 3, label: 'Write EPC', detail: 'Program a tag' },
-    { id: 6, label: 'Saved data', detail: 'Batch inventory & export' },
+    { id: 1, label: 'Scan tags' },
+    { id: 2, label: 'Find a tag' },
+    { id: 3, label: 'Write EPC' },
+    { id: 6, label: 'Saved data' },
   ];
-  const moreTabs = [{ id: 7, label: 'Upgrade firmware' }, { id: 4, label: 'Device settings' }, { id: 5, label: 'Diagnostics' }];
+  const moreTabs = [
+    ...(props.gen2 ? [{ id: 8, label: 'Read memory' }] : []),
+    { id: 7, label: 'Upgrade firmware' },
+    { id: 4, label: 'Device settings' },
+    { id: 5, label: 'Diagnostics' },
+  ];
   const updating = props.firmware?.state.active ?? false;
   useEffect(() => { if (updating) { setActiveTab(7); setMobileMoreOpen(false); } }, [updating]);
+  const engineeringTabs = moreTabs.filter(tab => tab.id !== 7);
   const isMoreTabActive = moreTabs.some(tab => tab.id === activeTab);
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => { mainRef.current?.focus({ preventScroll: true }); }, [activeTab]);
-  const deviceBusy = updating || props.commandPending || props.writeStatus === 'pending' || props.settingsActivity !== null;
+  const fcc = props.status === 'connected' && /^nhr10-c-fct\.a01\.v\d{2}$/.test(props.settings.version ?? '');
+  const lab = fcc && props.settings.fccMode !== 'NORMAL';
+  const readerBusy = Boolean(props.gen2 && props.gen2.stage !== 'idle');
+  const deviceBusy = lab || updating || readerBusy || props.commandPending || props.writeStatus === 'pending' || props.settingsActivity !== null;
   const operationActive = props.isScanning || props.isLocating || props.isBatchSaving || deviceBusy;
-  const operationLabel = props.settingsActivity ? `${props.settingsActivity.phase} ${props.settingsActivity.title}…` : props.commandPending ? 'Waiting for device command…' : props.writeStatus === 'pending' ? 'Waiting for write confirmation…' : props.isBatchSaving ? 'Saving batch data on device…' : props.isFileTransferring ? 'Downloading saved data…' : props.isLocating ? 'Finding a tag' : props.isScanning ? (props.activeScanType === 'batch' ? 'Batch scan in progress' : 'Live scan in progress') : props.status === 'connected' ? 'Device ready' : props.status === 'connecting' ? 'Connecting to the reader…' : 'Connect your reader to begin';
+  const operationLabel = lab ? 'FCC LAB · Reader controls locked. Exit LAB in the Windows console.' : props.settingsActivity ? `${props.settingsActivity.phase} ${props.settingsActivity.title}…` : props.commandPending ? 'Waiting for device command…' : props.writeStatus === 'pending' ? 'Waiting for write confirmation…' : props.isBatchSaving ? 'Saving batch data on device…' : props.isFileTransferring ? 'Downloading saved data…' : props.isLocating ? 'Finding a tag' : props.isScanning ? (props.activeScanType === 'batch' ? 'Batch active' : 'Scanning') : props.status === 'connected' ? (fcc ? 'NORMAL · US band · 24 dBm maximum' : 'Device ready') : props.status === 'connecting' ? 'Connecting to the reader…' : 'Connect your reader to begin';
   const showStop = (props.isLocating && activeTab !== 2) || (props.isScanning && activeTab !== 1);
+
+  // Leave cross-tab stops and lab restrictions in their own bar.
+  const showActivityBar = !scanTab || showStop || lab || updating;
+  const activity = updating ? 'Firmware update in progress · Device controls paused'
+    : props.gen2?.stage && props.gen2.stage !== 'idle' ? ({
+        checking: 'Checking reader…', reading: 'Reading memory…', starting: 'Starting scan…', scanning: 'Scanning',
+        stopping: 'Stopping scan…', restoring: 'Checking EPC mode…', blocked: 'Reader needs attention',
+      })[props.gen2.stage] : operationLabel;
 
   const selectTab = (tabId: number) => {
     if (updating && tabId !== 7) return;
     setActiveTab(tabId);
+    setAdvancedOpen(engineeringTabs.some(tab => tab.id === tabId));
     setMobileMoreOpen(false);
   };
 
   return (
-    <div className="app-space flex flex-col h-[100dvh] overflow-hidden text-[#1D1D1F]">
+    <div className="app-space flex flex-col h-[100dvh] overflow-hidden" data-table-focus={tableFocus || undefined}>
       {/* Top Bar */}
-      <TopBar 
-        status={props.status} 
-        settings={props.settings} 
-        onConnect={props.onConnect} 
-        onDisconnect={props.onDisconnect} 
+      <TopBar
+        status={props.status}
+        settings={props.settings}
+        onConnect={props.onConnect}
+        onDisconnect={props.onDisconnect}
       />
 
       <div className="flex flex-1 flex-col lg:flex-row overflow-hidden relative min-h-0">
         <a href="#main-content" className="skip-link">Skip to controls</a>
-        <aside className="relative z-20 order-2 shrink-0 border-t border-slate-200 bg-white lg:order-1 lg:flex lg:w-[218px] lg:flex-col lg:border-r lg:border-t-0">
-          <div className="hidden px-6 pb-3 pt-7 lg:block"><p className="eyebrow">Workspace</p></div>
-          <nav aria-label="Main navigation" className="flex justify-around px-1 py-1 lg:block lg:space-y-1 lg:px-3 lg:py-0" style={{ paddingBottom: 'max(4px, env(safe-area-inset-bottom))' }}>
+        <aside className="workspace-dock relative z-20 lg:overflow-y-auto order-2 shrink-0 border-t border-slate-200 bg-white lg:order-1 lg:flex lg:w-[218px] lg:flex-col lg:border-r lg:border-t-0">
+          <nav aria-label="Main navigation" className="flex justify-around px-1 py-1 lg:block lg:space-y-1 lg:px-3 lg:pt-5" style={{ paddingBottom: 'max(4px, env(safe-area-inset-bottom))' }}>
             {tabs.map((tab, index) => (
-              <button key={tab.id} disabled={updating} onClick={() => selectTab(tab.id)} aria-current={activeTab === tab.id ? 'page' : undefined} className="nav-item !w-auto !flex-1 !justify-center !px-2 !text-[13px] disabled:opacity-45 lg:!w-full lg:!justify-start lg:!px-3 lg:!text-sm">
-                <span className="nav-number hidden lg:block">0{index + 1}</span><span>{tab.label}</span>
+              <button key={tab.id} disabled={updating} onClick={() => selectTab(tab.id)} aria-current={activeTab === tab.id ? 'page' : undefined} className="nav-item !w-auto !flex-1 !justify-center !px-2 disabled:opacity-45 lg:!w-full lg:!justify-start lg:!px-3">
+                <span aria-hidden="true" className="nav-number hidden lg:block">0{index + 1}</span><span>{tab.label}</span>
               </button>
             ))}
-            <button className="nav-item !w-auto !flex-1 !justify-center !px-2 !text-[13px] lg:!hidden" onClick={() => setMobileMoreOpen(!mobileMoreOpen)} aria-expanded={mobileMoreOpen} aria-controls="mobile-tools" aria-current={isMoreTabActive ? 'page' : undefined}>More</button>
+            <button className="nav-item !w-auto !flex-1 !justify-center !px-2 lg:!hidden" onClick={() => setMobileMoreOpen(!mobileMoreOpen)} aria-expanded={mobileMoreOpen} aria-controls="mobile-tools" aria-current={isMoreTabActive ? 'page' : undefined}>More</button>
           </nav>
           {mobileMoreOpen && <nav id="mobile-tools" aria-label="Engineering tools" className="absolute bottom-full right-3 mb-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg lg:hidden">
-            <p className="eyebrow px-3 py-2">Advanced</p>
             {moreTabs.map(tab => <button key={tab.id} disabled={updating && tab.id !== 7} className="nav-item disabled:opacity-45" aria-current={activeTab === tab.id ? 'page' : undefined} onClick={() => selectTab(tab.id)}>{tab.label}</button>)}
+            <a className="nav-item" href="/integration-manual" target="_blank" rel="noreferrer">Integration guide</a>
           </nav>}
           <div className="mt-8 hidden border-t border-slate-100 px-3 pt-4 lg:block">
             <button className="nav-item mb-2" aria-current={activeTab === 7 ? 'page' : undefined} onClick={() => selectTab(7)}><Upload size={16} />Upgrade firmware</button>
-            <button className="nav-item justify-between" onClick={() => setAdvancedOpen(!advancedOpen)} aria-expanded={advancedOpen || isMoreTabActive} aria-controls="advanced-navigation">Advanced<ChevronDown size={15} className={advancedOpen || isMoreTabActive ? 'rotate-180' : ''} /></button>
-            {(advancedOpen || isMoreTabActive) && <nav id="advanced-navigation" aria-label="Engineering tools">
-              {moreTabs.filter(tab => tab.id !== 7).map(tab => <button key={tab.id} disabled={updating} className="nav-item pl-6 disabled:opacity-45" aria-current={activeTab === tab.id ? 'page' : undefined} onClick={() => selectTab(tab.id)}>{tab.label}</button>)}
-              <p className="px-3 py-2 text-xs leading-5 text-slate-400">RF configuration and service diagnostics.</p>
+            <button className="nav-item justify-between" onClick={() => setAdvancedOpen(!advancedOpen)} aria-expanded={advancedOpen} aria-controls="advanced-navigation">Advanced<ChevronDown size={15} className={advancedOpen ? 'rotate-180' : ''} /></button>
+            {advancedOpen && <nav id="advanced-navigation" aria-label="Engineering tools">
+              {engineeringTabs.map(tab => <button key={tab.id} disabled={updating} className="nav-item pl-6 disabled:opacity-45" aria-current={activeTab === tab.id ? 'page' : undefined} onClick={() => selectTab(tab.id)}>{tab.label}</button>)}
+              <a className="nav-item pl-6" href="/integration-manual" target="_blank" rel="noreferrer">Integration guide</a>
             </nav>}
           </div>
-          <div className="mt-auto hidden px-6 py-6 lg:block"><p className="text-xs font-medium text-slate-500">Nextwaves NHR-10</p><p className="mt-1 text-xs text-slate-400">{props.status === 'connected' && props.settings.version ? 'Firmware ' + props.settings.version : 'Bluetooth controller'}</p></div>
+          <div className="mt-auto hidden px-5 py-6 lg:block">
+            <p className="text-sm font-semibold text-slate-500">Nextwaves Scanner</p>
+            <p className="mt-1 break-words text-xs text-slate-400">Firmware: {firmwareVersion}</p>
+          </div>
         </aside>
         <div className="order-1 flex min-h-0 min-w-0 flex-1 flex-col lg:order-2">
-          <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 text-xs text-slate-500 sm:px-6 sm:text-sm" aria-label="Device activity">
-            <span role="status" className={`min-w-0 line-clamp-2 ${operationActive || props.isFileTransferring ? 'text-blue-700' : ''}`}>{updating ? 'Firmware update in progress · Device controls paused' : operationLabel}</span>
-            <Button className={`w-[112px] shrink-0 !px-2 ${showStop ? '' : 'invisible'}`} variant="outline" size="sm" disabled={!showStop || props.isBatchSaving || deviceBusy} tabIndex={showStop ? 0 : -1} aria-hidden={!showStop} onClick={props.isLocating ? props.onStopLocate : props.activeScanType === 'batch' ? props.onStopBatch : props.onStopScan}>Stop {props.isLocating ? 'finding' : 'scan'}</Button>
-          </div>
+          {showActivityBar && <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 text-xs text-slate-500 sm:px-6 sm:text-sm" aria-label="Device activity">
+            <span role="status" className={`min-w-0 line-clamp-2 ${operationActive || props.isFileTransferring ? 'text-blue-700' : ''}`}>{activity}</span>
+            {props.gen2?.stage === 'scanning' ? (
+              <Button size="sm" variant="danger" onClick={props.gen2.stop}>Stop scan</Button>
+            ) : (
+              <Button className={`w-[112px] shrink-0 !px-2 ${showStop ? '' : 'invisible'}`} variant="outline" size="sm" disabled={!showStop || props.isBatchSaving || deviceBusy} tabIndex={showStop ? 0 : -1} aria-hidden={!showStop} onClick={props.isLocating ? props.onStopLocate : props.activeScanType === 'batch' ? props.onStopBatch : props.onStopScan}>Stop {props.isLocating ? 'finding' : 'scan'}</Button>
+            )}
+          </div>}
           <main id="main-content" ref={mainRef} tabIndex={-1} className="relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none">
+          {activeTab === 8 && props.gen2 && <Gen2Tab reader={props.gen2} tags={props.tags} connected={props.status === 'connected'} version={props.settings.version} locked={operationActive || props.isFileTransferring} />}
           {activeTab === 7 && props.firmware && <FirmwareUpgradeTab firmware={props.firmware} status={props.status} settings={props.settings} operationBusy={props.isScanning || props.isLocating || props.isBatchSaving || props.isFileTransferring || props.commandPending || props.writeStatus === 'pending' || props.settingsActivity !== null} onConnect={props.onConnect} />}
-          {activeTab === 1 && (
-            <ScannerTab 
+          {scanTab && (
+            <ScannerTab
+              activity={!showActivityBar && props.status === 'connected' ? activity : undefined}
+              tableFocus={tableFocus}
+              onToggleFocus={canExpand ? () => {
+                setMobileMoreOpen(false);
+                setExpanded(current => !current);
+              } : undefined}
               isScanning={props.isScanning}
               activeScanType={props.activeScanType}
               scanStartedAt={props.scanStartedAt}
@@ -155,6 +219,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
               staleRemoveMs={props.staleRemoveMs}
               onChangeRemoveStaleTags={props.onChangeRemoveStaleTags}
               onChangeStaleRemoveMs={props.onChangeStaleRemoveMs}
+              gen2={props.gen2}
+              mode={visibleMode}
+              onChangeMode={setScanMode}
+              settings={props.settings}
+              onOpenSettings={() => selectTab(4)}
               onStartScan={props.onStartScan}
               onStopScan={props.onStopScan}
               onStartBatch={props.onStartBatch}
@@ -166,17 +235,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
               onChooseTag={(epc) => { setLocateEpc(epc); selectTab(2); }}
               onOpenStorage={() => selectTab(6)}
               isBusy={props.isLocating || props.isFileTransferring || deviceBusy}
-              isConnecting={props.status === 'connecting'}
               isBatchSaving={props.isBatchSaving}
               isConnected={props.status === 'connected'}
-              onConnect={props.onConnect}
               batchSaveInfo={props.batchSaveInfo}
               exclusions={props.scanExclusions}
             />
           )}
-          
+
           {activeTab === 2 && (
-            <LocateTab 
+            <LocateTab
               onLocate={props.onLocate}
               onStopLocate={props.onStopLocate}
               isBusy={props.isScanning || props.isBatchSaving || props.isFileTransferring || deviceBusy}
@@ -191,7 +258,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
           )}
 
           {activeTab === 3 && (
-            <OperationsTab 
+            <OperationsTab
               tags={props.tags}
               isBusy={operationActive || props.isFileTransferring}
               onWriteEpc={props.onWriteEpc}
@@ -202,7 +269,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
           )}
 
           {activeTab === 6 && (
-            <HistoryTab 
+            <HistoryTab
               isBusy={props.isScanning || props.isLocating || deviceBusy}
               onFetchHistory={props.onFetchHistory}
               onDownloadJson={props.onDownloadJson}
@@ -222,7 +289,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
           )}
 
           {activeTab === 4 && (
-            <SettingsTab 
+            <SettingsTab
               isBusy={props.isScanning || props.isLocating || props.isBatchSaving || props.commandPending || props.writeStatus === 'pending' || props.isFileTransferring}
               activity={props.settingsActivity}
               onAction={props.onSettingsAction}
@@ -232,7 +299,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
           )}
 
           {activeTab === 5 && (
-            <DebugTab 
+            <DebugTab
               settings={props.settings}
               status={props.status}
               onConnect={props.onConnect}

@@ -94,7 +94,10 @@ export function useSettingsActions(
       setPhase(request.mode === 'read' ? 'Reading' : 'Verifying');
       const readCommands = [meta.get, ...meta.setReplies];
       if (['q-session', 'query-params', 'tag-focus'].includes(request.id)) readCommands.push('GCFG');
-      const response = await waitForReply({ cmd: meta.get }, readCommands, SETTINGS_READ_TIMEOUT_MS, data => data.cmd === meta.get && parseSettingReading(request.id, data) !== null);
+      // Check Custom against its logical grid and native selections against the physical channels.
+      const native = request.id === 'region-band' && (request.mode === 'read'
+        ? request.extended : request.value.extended && request.value.selection !== 'Custom');
+      const response = await waitForReply(native ? { cmd:'GF', mode:'native' } : { cmd: meta.get }, readCommands, SETTINGS_READ_TIMEOUT_MS, data => data.cmd === meta.get && parseSettingReading(request.id, data) !== null);
       const reading = parseSettingReading(request.id, response)!;
       const description = describeSetting(request.id, reading);
       if (expected && !Object.entries(expected).every(([key, value]) => reading[key] === value)) {

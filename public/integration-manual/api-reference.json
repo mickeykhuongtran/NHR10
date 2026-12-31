@@ -1,0 +1,1958 @@
+{
+  "schema": 1,
+  "product": "NHR10-C",
+  "hardware": "REV-C",
+  "protocolVersion": 1,
+  "scope": "Client source API catalogue. Not an HTTP/OpenAPI server or proof of firmware/hardware support.",
+  "manual": "/integration-manual",
+  "sourceSnapshot": "2026-10-02",
+  "repository": "https://github.com/mickeykhuongtran/NHR10",
+  "commands": [
+    {
+      "names": [
+        "FCT"
+      ],
+      "label": "FCT",
+      "category": "identity",
+      "support": "Factory",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "FCT"
+          }
+        }
+      ],
+      "contract": "Only the A01 factory build is probed. A lab build must be returned to NORMAL outside this controller."
+    },
+    {
+      "names": [
+        "GCAP"
+      ],
+      "label": "GCAP",
+      "category": "inventory",
+      "support": "Capability",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GCAP"
+          }
+        }
+      ],
+      "contract": "On compatible session builds require the corresponding numeric feature flags before SCN, stop goals, TID or RD. Older EPC clients need none of these requests."
+    },
+    {
+      "names": [
+        "GMIX"
+      ],
+      "label": "GMIX",
+      "category": "inventory",
+      "support": "Capability",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GMIX"
+          }
+        }
+      ],
+      "contract": "On mix.1 require mixed=1, words=8 and banks 2 and 3. A missing capability never starts a substitute operation."
+    },
+    {
+      "names": [
+        "GSSTAT",
+        "GMASK"
+      ],
+      "label": "GSSTAT / GMASK",
+      "category": "inventory",
+      "support": "Read",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GSSTAT"
+          }
+        },
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GMASK"
+          }
+        }
+      ],
+      "contract": "Read current state and mode. Reconnect to a running Batch without restarting it. Wait for terminal SAVE before fetching settings and the file. Check the EPC mask while idle."
+    },
+    {
+      "names": [
+        "SCN"
+      ],
+      "label": "SCN",
+      "category": "inventory",
+      "support": "Optional",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SCN",
+            "mode": "live",
+            "duration_ms": 5000
+          }
+        },
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SCN",
+            "mode": "batch",
+            "max_epcs": 25
+          }
+        },
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SCN",
+            "mode": "tid",
+            "ptr": 0,
+            "words": 6,
+            "duration_ms": 4000
+          }
+        },
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SCN",
+            "mode": "mixed",
+            "mem": 2,
+            "ptr": 0,
+            "words": 6,
+            "duration_ms": 4000
+          }
+        }
+      ],
+      "contract": "Live and Batch accept optional prefix (1–16 hex bytes), power, q, session, tf and goal limits. First goal wins. Batch replaces the latest file when saved. Advanced TID and mixed are Live-only with 1–8 words. Use mem 2 for TID or 3 for User in mixed. Wait for X or XB after the start reply."
+    },
+    {
+      "names": [
+        "GTID"
+      ],
+      "label": "GTID",
+      "category": "inventory",
+      "support": "Read",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GTID"
+          }
+        }
+      ],
+      "contract": "After a TID or mixed scan wait for X, then idle via GSSTAT, then mode=epc and words=0 via GTID. Check state before retrying a timed-out start."
+    },
+    {
+      "names": [
+        "RD"
+      ],
+      "label": "RD",
+      "category": "inventory",
+      "support": "Read",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "RD",
+            "epc": "E20000112233445566778899",
+            "mem": 2,
+            "ptr": 0,
+            "words": 6
+          }
+        }
+      ],
+      "contract": "Target a full, unique EPC. Read 1–16 words within the first 256 words of bank 1 (EPC), 2 (TID) or 3 (User). Match the response to the whole request and check data length. Reserved memory is unavailable."
+    },
+    {
+      "names": [
+        "tid_tags",
+        "mixed_tags",
+        "gen2_invalid"
+      ],
+      "label": "tid_tags / mixed_tags / gen2_invalid",
+      "category": "inventory",
+      "support": "Local events",
+      "examples": [],
+      "contract": "Local callback names for validated NH 01 02 (TID), NH 01 03 (EPC + memory) and rejected binary frames. No JSON request. Group mixed reports by both EPC and memory value. Sequence gaps require review. Keep these streams separate from EPC results and NHRB."
+    },
+    {
+      "names": [
+        "GRP"
+      ],
+      "label": "GRP",
+      "category": "settings",
+      "support": "Read",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GRP"
+          }
+        }
+      ],
+      "contract": "Read profile,q,session,target as a comma-separated val. Use this readback to verify the full SRP transaction."
+    },
+    {
+      "names": [
+        "DI"
+      ],
+      "label": "DI",
+      "category": "identity",
+      "support": "Read",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "DI"
+          }
+        }
+      ],
+      "contract": "Identity: id, display_id, val:\"NHR-10\", fw, hw. Validate before enabling operations."
+    },
+    {
+      "names": [
+        "GDN"
+      ],
+      "label": "GDN",
+      "category": "identity",
+      "support": "Read",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GDN"
+          }
+        }
+      ],
+      "contract": "Reply: {\"cmd\":\"GDN\",\"val\":\"HANDHELD A\"}. Configured BLE name."
+    },
+    {
+      "names": [
+        "SDN"
+      ],
+      "label": "SDN",
+      "category": "identity",
+      "support": "Write",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SDN",
+            "val": "HANDHELD A"
+          }
+        }
+      ],
+      "contract": "Name: 1–14 UTF-8 bytes; reject invalid Unicode and control characters. Wait for status:\"ok\", then verify with GDN."
+    },
+    {
+      "names": [
+        "GRI"
+      ],
+      "label": "GRI",
+      "category": "identity",
+      "support": "Read",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GRI"
+          }
+        }
+      ],
+      "contract": "ver = UHF module firmware. DI.fw = application firmware."
+    },
+    {
+      "names": [
+        "GB"
+      ],
+      "label": "GB",
+      "category": "identity",
+      "support": "Read",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GB"
+          }
+        }
+      ],
+      "contract": "Battery fields: voltage, battery_mv, level, valid, state. See units and validity."
+    },
+    {
+      "names": [
+        "GT"
+      ],
+      "label": "GT",
+      "category": "identity",
+      "support": "Read",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GT"
+          }
+        }
+      ],
+      "contract": "Reply: {\"cmd\":\"GT\",\"val\":32}; temperature in °C. May reject while RF is busy."
+    },
+    {
+      "names": [
+        "S"
+      ],
+      "label": "S",
+      "category": "inventory",
+      "support": "Action",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "S"
+          }
+        }
+      ],
+      "contract": "Start live inventory; receive live_tags."
+    },
+    {
+      "names": [
+        "X"
+      ],
+      "label": "X",
+      "category": "inventory",
+      "support": "Action",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "X"
+          }
+        }
+      ],
+      "contract": "Stop inventory or locate. Ignore late tag packets after stopping."
+    },
+    {
+      "names": [
+        "SB"
+      ],
+      "label": "SB",
+      "category": "inventory",
+      "support": "Action",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SB"
+          }
+        }
+      ],
+      "contract": "Start inventory stored on the reader; suspend live-tag delivery."
+    },
+    {
+      "names": [
+        "XB"
+      ],
+      "label": "XB",
+      "category": "inventory",
+      "support": "Action",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "XB"
+          }
+        }
+      ],
+      "contract": "Stop batch and save. Wait for SAVE / mode:\"batch\" / state:\"saved\" before fetching."
+    },
+    {
+      "names": [
+        "F"
+      ],
+      "label": "F",
+      "category": "inventory",
+      "support": "Action",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "F",
+            "val": "E20000112233445566778899"
+          }
+        }
+      ],
+      "contract": "Reply: cmd:\"F\", epc, rssi. -100 = lost; expire stale signal after 2.5 s. Nonnegative RSSI uses reader units."
+    },
+    {
+      "names": [
+        "live_tags"
+      ],
+      "label": "live_tags",
+      "category": "inventory",
+      "support": "RX event",
+      "examples": [
+        {
+          "direction": "receive",
+          "payload": {
+            "cmd": "live_tags",
+            "seq": 42,
+            "d": [
+              [
+                "E20000112233445566778899",
+                -52,
+                2,
+                17
+              ]
+            ]
+          }
+        }
+      ],
+      "contract": "d tuples: [EPC, RSSI, countDelta, totalCount]. JSON or NH binary; aggregate by EPC."
+    },
+    {
+      "names": [
+        "live_tag"
+      ],
+      "label": "live_tag",
+      "category": "inventory",
+      "support": "Legacy RX",
+      "examples": [],
+      "contract": "Legacy RX only; no complete aggregation path. Use live_tags or NH."
+    },
+    {
+      "names": [
+        "GCFG"
+      ],
+      "label": "GCFG",
+      "category": "settings",
+      "support": "Legacy RX",
+      "examples": [],
+      "contract": "Legacy settings-error reply. Successful readings still require GQS, GQP or GTF."
+    },
+    {
+      "names": [
+        "GP",
+        "SP"
+      ],
+      "label": "GP / SP",
+      "category": "settings",
+      "support": "Read / write",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GP"
+          }
+        },
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SP",
+            "val": 20
+          }
+        }
+      ],
+      "contract": "GP.val: dBm, parser range 0–33; respect device limits. Apply SP, then verify GP."
+    },
+    {
+      "names": [
+        "GLP",
+        "SLP"
+      ],
+      "label": "GLP / SLP",
+      "category": "settings",
+      "support": "Read / write",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GLP"
+          }
+        },
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SLP",
+            "val": 13
+          }
+        }
+      ],
+      "contract": "GLP.val: six-bit profile ID. The EX10 Format 1 selector lists 1, 3, 5, 7, 11, 12, 13, 15, 50, 51, 52 and 53. Preview BLF, encoding and Tari before Apply. SLP persists. Verify the result with GLP. Keep extended IDs out of six-bit writes."
+    },
+    {
+      "names": [
+        "GQS",
+        "SQS"
+      ],
+      "label": "GQS / SQS",
+      "category": "settings",
+      "support": "Read / write",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GQS"
+          }
+        },
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SQS",
+            "val": "4,1"
+          }
+        }
+      ],
+      "contract": "Reply: q 0–15, session 0–3 or 255 (Auto) on mix.1. SET string: q,session. Persists; verify GQS."
+    },
+    {
+      "names": [
+        "GQP",
+        "SQP"
+      ],
+      "label": "GQP / SQP",
+      "category": "settings",
+      "support": "Read / write",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GQP"
+          }
+        },
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SQP",
+            "val": "50,150,0"
+          }
+        }
+      ],
+      "contract": "SET: intervalMs,dwellRaw,append. Reply: interval,dwell,times (or append). Ranges: 0–2550 / 0–255 / 0–255. Dwell unit: 100 ms. Persists; verify GQP."
+    },
+    {
+      "names": [
+        "SRP"
+      ],
+      "label": "SRP",
+      "category": "settings",
+      "support": "Write",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SRP",
+            "val": "13,4,1,0"
+          }
+        }
+      ],
+      "contract": "Combined profile,q,session,target. Verify all four fields with GRP on mix.1."
+    },
+    {
+      "names": [
+        "GTF",
+        "TF"
+      ],
+      "label": "GTF / TF",
+      "category": "settings",
+      "support": "Read / write",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GTF"
+          }
+        },
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "TF",
+            "val": 1
+          }
+        }
+      ],
+      "contract": "GTF.val: 0/1. TF is temporary; verify with GTF. A status-only ACK is not a reading."
+    },
+    {
+      "names": [
+        "STF"
+      ],
+      "label": "STF",
+      "category": "settings",
+      "support": "Write",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "STF",
+            "val": 1
+          }
+        }
+      ],
+      "contract": "Persist Tag Focus: 0/1. Verify with GTF."
+    },
+    {
+      "names": [
+        "GF",
+        "SF"
+      ],
+      "label": "GF / SF",
+      "category": "settings",
+      "support": "Limited",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GF"
+          }
+        },
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SF",
+            "val": "VN",
+            "save": true
+          }
+        },
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "GF",
+            "mode": "native"
+          }
+        },
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SF",
+            "mode": "native",
+            "band": 27,
+            "min_ch": 0,
+            "max_ch": 7,
+            "save": false
+          }
+        }
+      ],
+      "contract": "On mix.1 use GF mode native for channel readback. SF accepts 28 ZK profiles with optional min_ch/max_ch and a save flag. Check GRI type and channel limits. Legacy firmware may reject a region or return unsupported_region."
+    },
+    {
+      "names": [
+        "SF"
+      ],
+      "label": "SF custom",
+      "category": "settings",
+      "support": "Restricted",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SF",
+            "mode": "custom",
+            "start_khz": 918750,
+            "count": 8,
+            "space_125khz": 4,
+            "save": false
+          }
+        }
+      ],
+      "contract": "For EX10 2.8 type 113 select consecutive VN channels from 918750 to 922250 kHz at 500 kHz steps. Native readback can show VN. Other grids remain blocked on this module."
+    },
+    {
+      "names": [
+        "BZ"
+      ],
+      "label": "BZ",
+      "category": "settings",
+      "support": "Client handler",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "BZ",
+            "val": "on"
+          }
+        }
+      ],
+      "contract": "Client sends on/off. Firmware ACK and persistence are unconfirmed."
+    },
+    {
+      "names": [
+        "TID",
+        "STID"
+      ],
+      "label": "TID / STID",
+      "category": "settings",
+      "support": "Client handlers",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "TID",
+            "val": 1
+          }
+        },
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "STID",
+            "val": 1
+          }
+        }
+      ],
+      "contract": "Historical switches. Use GTID and a timed SCN on mix.1."
+    },
+    {
+      "names": [
+        "WE"
+      ],
+      "label": "WE",
+      "category": "write",
+      "support": "Tag write",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "WE",
+            "epc": "E20000112233445566778899",
+            "new": "E200001122334455667788AA",
+            "pwd": "00000000"
+          }
+        }
+      ],
+      "contract": "Replace selected EPC; require WE + status:\"ok\" within 10 s. Empty epc = quick write: isolate one target tag."
+    },
+    {
+      "names": [
+        "WD"
+      ],
+      "label": "WD",
+      "category": "write",
+      "support": "Tag write",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "WD",
+            "epc": "E20000112233445566778899",
+            "mem": 3,
+            "ptr": 0,
+            "data": "AABBCCDD",
+            "pwd": "00000000"
+          }
+        }
+      ],
+      "contract": "Memory: 0 reserved / 1 EPC / 2 TID / 3 user; ptr in 16-bit words. Require WD + status:\"ok\" within 10 s. Writability depends on tag."
+    },
+    {
+      "names": [
+        "POPUP"
+      ],
+      "label": "POPUP",
+      "category": "system",
+      "support": "Action",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "POPUP",
+            "content": "Reader test",
+            "time": 2000,
+            "beep": true
+          }
+        }
+      ],
+      "contract": "Display/beep test. Content truncated to 15 JS code units; time in ms (UI: 100–10000)."
+    },
+    {
+      "names": [
+        "SAVE"
+      ],
+      "label": "SAVE",
+      "category": "system",
+      "support": "Unsupported SET",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SAVE"
+          }
+        }
+      ],
+      "contract": "Configuration SAVE returns status:\"err\", code:\"unsupported_command\". Incoming SAVE with mode:\"batch\" reports file-save progress."
+    },
+    {
+      "names": [
+        "UQ",
+        "UA"
+      ],
+      "label": "UQ / UA",
+      "category": "system",
+      "support": "Unpair handshake",
+      "examples": [
+        {
+          "direction": "receive",
+          "payload": {
+            "cmd": "UQ",
+            "v": 1
+          }
+        },
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "UA",
+            "v": 1
+          }
+        }
+      ],
+      "contract": "Reader requests unpair. Cancel queued work, disable reconnect, clear auto-connect state, send UA, then wait for disconnect."
+    },
+    {
+      "names": [
+        "send_file"
+      ],
+      "label": "send_file",
+      "category": "system",
+      "support": "FF02",
+      "examples": [
+        {
+          "direction": "send",
+          "payload": "send_file"
+        }
+      ],
+      "contract": "Write literal UTF-8 to FF02 after subscribing to FF03. Busy: retry at 1200 ms, maximum 8 retries; validate NHRB on completion."
+    }
+  ],
+  "features": [],
+  "uuids": [
+    "000000ff-0000-1000-8000-00805f9b34fb",
+    "0000ff01-0000-1000-8000-00805f9b34fb",
+    "0000ff02-0000-1000-8000-00805f9b34fb",
+    "0000ff03-0000-1000-8000-00805f9b34fb",
+    "4e485200-10c0-4a01-8a01-000000000001",
+    "4e485201-10c0-4a01-8a01-000000000001",
+    "4e485202-10c0-4a01-8a01-000000000001",
+    "4e485203-10c0-4a01-8a01-000000000001",
+    "4e485205-10c0-4a01-8a01-000000000001"
+  ],
+  "sourceApi": [
+    {
+      "source": "services/bleService.ts",
+      "kind": "class",
+      "name": "BLEService",
+      "members": [
+        {
+          "name": "setCallbacks",
+          "signature": "(onData: DataCallback, onLog: LogCallback, onFileTransfer: FileTransferCallback, onConnectionStatus?: ConnectionCallback) [return type inferred in source]"
+        },
+        {
+          "name": "connect",
+          "signature": "(): Promise<void>"
+        },
+        {
+          "name": "disconnect",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "getDeviceName",
+          "signature": "(): string"
+        },
+        {
+          "name": "getDeviceIdentity",
+          "signature": "(): BleDeviceIdentity | null"
+        },
+        {
+          "name": "isUpdating",
+          "signature": "(): boolean"
+        },
+        {
+          "name": "acquireOtaSession",
+          "signature": "(): Promise<OtaBleSession>"
+        },
+        {
+          "name": "isIntentionalUnpairPending",
+          "signature": "(): boolean"
+        },
+        {
+          "name": "recoverFromUnexpectedLinkTimeout",
+          "signature": "(reason = 'BLE link timeout'): boolean"
+        },
+        {
+          "name": "suspendLiveTags",
+          "signature": "(deliverPending = false) [return type inferred in source]"
+        },
+        {
+          "name": "resumeLiveTags",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "getDeviceInfo",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "getConfiguredDeviceName",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "setConfiguredDeviceName",
+          "signature": "(name: string) [return type inferred in source]"
+        },
+        {
+          "name": "getInfo",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "getPower",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "getProfile",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "getQSession",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "getBattery",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "getTemperature",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "getQueryParam",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "getTagFocus",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "getRegion",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "setPower",
+          "signature": "(dbm: number) [return type inferred in source]"
+        },
+        {
+          "name": "setBaseband",
+          "signature": "(profile: number, q: number, session: number, target = 0) [return type inferred in source]"
+        },
+        {
+          "name": "setLinkProfile",
+          "signature": "(profile: number) [return type inferred in source]"
+        },
+        {
+          "name": "setQSession",
+          "signature": "(q: number, session: number) [return type inferred in source]"
+        },
+        {
+          "name": "setQueryParam",
+          "signature": "(intervalMs: number, dwellRaw: number, append: number) [return type inferred in source]"
+        },
+        {
+          "name": "setRegion",
+          "signature": "(region: string, save = true) [return type inferred in source]"
+        },
+        {
+          "name": "setCustomRegion",
+          "signature": "(startKHz: number, count: number, space125KHz: number, save = true) [return type inferred in source]"
+        },
+        {
+          "name": "setTagFocus",
+          "signature": "(enable: boolean) [return type inferred in source]"
+        },
+        {
+          "name": "saveTagFocus",
+          "signature": "(enable: boolean) [return type inferred in source]"
+        },
+        {
+          "name": "startScan",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "stopScan",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "startBatch",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "stopBatch",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "locateTag",
+          "signature": "(epc: string) [return type inferred in source]"
+        },
+        {
+          "name": "showPopup",
+          "signature": "(content: string, time: number, beep: boolean) [return type inferred in source]"
+        },
+        {
+          "name": "writeEpc",
+          "signature": "(targetEpc: string, newEpc: string, password = \"00000000\") [return type inferred in source]"
+        },
+        {
+          "name": "writeData",
+          "signature": "(epc: string, mem: number, ptr: number, data: string, password = \"00000000\") [return type inferred in source]"
+        },
+        {
+          "name": "saveConfig",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "sendCommand",
+          "signature": "(command: object): Promise<void>"
+        },
+        {
+          "name": "exchange",
+          "signature": "(command: Wire): Promise<Wire>"
+        },
+        {
+          "name": "getSettings",
+          "signature": "(): Promise<void>"
+        },
+        {
+          "name": "requestFileTransfer",
+          "signature": "(): Promise<void>"
+        }
+      ]
+    },
+    {
+      "source": "services/firmwareUpdateService.ts",
+      "kind": "class",
+      "name": "FirmwareUpdater",
+      "members": [
+        {
+          "name": "cancel",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "run",
+          "signature": "(pkg: OtaPackage, expected: OtaInfo, allowDowngrade = false): Promise<OtaInfo>"
+        }
+      ]
+    },
+    {
+      "source": "services/firmwareUpdateService.ts",
+      "kind": "class",
+      "name": "FirmwareUpdateService",
+      "members": [
+        {
+          "name": "subscribe",
+          "signature": "(listener: () => void) [return type inferred in source]"
+        },
+        {
+          "name": "snapshot",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "reset",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "log",
+          "signature": "(event, detail) [return type inferred in source]"
+        },
+        {
+          "name": "prepare",
+          "signature": "(pkg: OtaPackage, kind: OtaTransportKind, allowDowngrade: boolean, coordination: Coordination) [return type inferred in source]"
+        },
+        {
+          "name": "install",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "cancel",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "diagnostics",
+          "signature": "() [return type inferred in source]"
+        }
+      ]
+    },
+    {
+      "source": "services/otaBleTransport.ts",
+      "kind": "class",
+      "name": "OtaBleTransport",
+      "members": [
+        {
+          "name": "open",
+          "signature": "(): Promise<OtaInfo>"
+        },
+        {
+          "name": "info",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "status",
+          "signature": "(timeout?: number) [return type inferred in source]"
+        },
+        {
+          "name": "write",
+          "signature": "(frame: Uint8Array) [return type inferred in source]"
+        },
+        {
+          "name": "waitStatus",
+          "signature": "(accept: (status: OtaStatus) => boolean, timeout: number, cancelled: () => boolean) [return type inferred in source]"
+        },
+        {
+          "name": "reconnect",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "disconnect",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "close",
+          "signature": "() [return type inferred in source]"
+        }
+      ]
+    },
+    {
+      "source": "services/otaPackage.ts",
+      "kind": "function",
+      "name": "hex",
+      "signature": "(bytes: Uint8Array) [return type inferred in source]"
+    },
+    {
+      "source": "services/otaPackage.ts",
+      "kind": "function",
+      "name": "sha256",
+      "signature": "(bytes: Uint8Array): Promise<string>"
+    },
+    {
+      "source": "services/otaPackage.ts",
+      "kind": "function",
+      "name": "parsePackage",
+      "signature": "(input: ArrayBuffer | Uint8Array, name = 'firmware.nhrota'): Promise<OtaPackage>"
+    },
+    {
+      "source": "services/otaPackage.ts",
+      "kind": "function",
+      "name": "assertCompatible",
+      "signature": "(pkg: OtaPackage, info: OtaInfo, transport: OtaTransportKind, allowDowngrade = false) [return type inferred in source]"
+    },
+    {
+      "source": "services/otaProtocol.ts",
+      "kind": "class",
+      "name": "OtaDeviceError",
+      "members": []
+    },
+    {
+      "source": "services/otaProtocol.ts",
+      "kind": "function",
+      "name": "parseStatus",
+      "signature": "(data: ArrayBuffer | ArrayBufferView): OtaStatus"
+    },
+    {
+      "source": "services/otaProtocol.ts",
+      "kind": "function",
+      "name": "makeFrame",
+      "signature": "(op: number, seq: number, offset = 0, payload = new Uint8Array()): Uint8Array"
+    },
+    {
+      "source": "services/otaProtocol.ts",
+      "kind": "function",
+      "name": "parseInfo",
+      "signature": "(data: ArrayBuffer | ArrayBufferView): OtaInfo"
+    },
+    {
+      "source": "services/otaProtocol.ts",
+      "kind": "function",
+      "name": "otaSleep",
+      "signature": "(ms: number) [return type inferred in source]"
+    },
+    {
+      "source": "services/otaProtocol.ts",
+      "kind": "function",
+      "name": "withTimeout",
+      "signature": "(work: Promise<T>, ms: number, message: string, retire?: () => void): Promise<T>"
+    },
+    {
+      "source": "services/otaRelease.ts",
+      "kind": "function",
+      "name": "fetchApprovedRelease",
+      "signature": "() [return type inferred in source]"
+    },
+    {
+      "source": "services/otaUsbTransport.ts",
+      "kind": "function",
+      "name": "getWebUsb",
+      "signature": "() [return type inferred in source]"
+    },
+    {
+      "source": "services/otaUsbTransport.ts",
+      "kind": "function",
+      "name": "usbRequest",
+      "signature": "(op: number, id: number, payload = new Uint8Array()) [return type inferred in source]"
+    },
+    {
+      "source": "services/otaUsbTransport.ts",
+      "kind": "class",
+      "name": "OtaUsbTransport",
+      "members": [
+        {
+          "name": "rpc",
+          "signature": "(op: number, payload = new Uint8Array(), timeout = this.timeout): Promise<Uint8Array>"
+        },
+        {
+          "name": "open",
+          "signature": "(selected: OtaUsbDevice): Promise<OtaInfo>"
+        },
+        {
+          "name": "info",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "status",
+          "signature": "(timeout?: number) [return type inferred in source]"
+        },
+        {
+          "name": "write",
+          "signature": "(frame: Uint8Array) [return type inferred in source]"
+        },
+        {
+          "name": "waitStatus",
+          "signature": "(accept: (status: OtaStatus) => boolean, timeout: number, cancelled: () => boolean) [return type inferred in source]"
+        },
+        {
+          "name": "disconnect",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "close",
+          "signature": "() [return type inferred in source]"
+        },
+        {
+          "name": "reconnect",
+          "signature": "() [return type inferred in source]"
+        }
+      ]
+    },
+    {
+      "source": "hooks/useFileTransfer.ts",
+      "kind": "function",
+      "name": "useFileTransfer",
+      "signature": "(addLog: (msg: string, type: 'info' | 'error' | 'rx' | 'tx') => void) [return type inferred in source]"
+    },
+    {
+      "source": "hooks/useFirmwareUpdate.ts",
+      "kind": "function",
+      "name": "useFirmwareUpdate",
+      "signature": "(coordination: Coordination) [return type inferred in source]"
+    },
+    {
+      "source": "hooks/useGen2.ts",
+      "kind": "function",
+      "name": "useGen2",
+      "signature": "(status: ConnectionStatus, version: string, device: string) [return type inferred in source]"
+    },
+    {
+      "source": "hooks/useLocateLogic.ts",
+      "kind": "function",
+      "name": "useLocateLogic",
+      "signature": "(addLog: (msg: string, type: 'info' | 'error' | 'rx' | 'tx') => void) [return type inferred in source]"
+    },
+    {
+      "source": "hooks/useNotifications.ts",
+      "kind": "function",
+      "name": "isUserNotice",
+      "signature": "(entry: LogEntry) [return type inferred in source]"
+    },
+    {
+      "source": "hooks/useNotifications.ts",
+      "kind": "function",
+      "name": "useNotifications",
+      "signature": "(logs: LogEntry[]) [return type inferred in source]"
+    },
+    {
+      "source": "hooks/useRFIDConnection.ts",
+      "kind": "function",
+      "name": "useRFIDConnection",
+      "signature": "() [return type inferred in source]"
+    },
+    {
+      "source": "hooks/useScanLogic.ts",
+      "kind": "function",
+      "name": "useScanLogic",
+      "signature": "(addLog: (msg: string, type: 'info' | 'error' | 'rx' | 'tx') => void) [return type inferred in source]"
+    },
+    {
+      "source": "hooks/useSettingsActions.ts",
+      "kind": "class",
+      "name": "SettingsTimeout",
+      "members": []
+    },
+    {
+      "source": "hooks/useSettingsActions.ts",
+      "kind": "function",
+      "name": "useSettingsActions",
+      "signature": "(addLog: (message: string, type: LogEntry['type'], notice?: LogEntry['notice']) => void, status: ConnectionStatus, sendCommand = sendBleCommand) [return type inferred in source]"
+    },
+    {
+      "source": "utils/battery.ts",
+      "kind": "function",
+      "name": "batteryVisualPercent",
+      "signature": "(voltageMv: number): number"
+    },
+    {
+      "source": "utils/battery.ts",
+      "kind": "function",
+      "name": "isBatteryCharging",
+      "signature": "(phase: BatteryChargePhase | undefined): boolean"
+    },
+    {
+      "source": "utils/battery.ts",
+      "kind": "function",
+      "name": "parseBatterySnapshot",
+      "signature": "(data: unknown, receivedAtMs = Date.now()): BatterySnapshot | null"
+    },
+    {
+      "source": "utils/deviceIdentity.ts",
+      "kind": "function",
+      "name": "formatDeviceDisplayName",
+      "signature": "(advertisedName: string, displayId?: string, fallbackName?: string): string"
+    },
+    {
+      "source": "utils/deviceName.ts",
+      "kind": "function",
+      "name": "validateBleDeviceName",
+      "signature": "(value: string): DeviceNameValidation"
+    },
+    {
+      "source": "utils/deviceName.ts",
+      "kind": "function",
+      "name": "assertValidBleDeviceName",
+      "signature": "(value: string): void"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "kind": "function",
+      "name": "timedMode",
+      "signature": "(spec: AdvancedSpec): TimedMode"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "kind": "function",
+      "name": "canInventory",
+      "signature": "(mode: ScanMode, caps?: Capabilities) [return type inferred in source]"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "kind": "function",
+      "name": "isBand",
+      "signature": "(name: string): name is Band"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "kind": "function",
+      "name": "lastChannel",
+      "signature": "(band: Band, ex10_28: boolean) [return type inferred in source]"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "kind": "function",
+      "name": "supportsNative",
+      "signature": "(fw = '') [return type inferred in source]"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "kind": "function",
+      "name": "supportsSessions",
+      "signature": "(fw = '') [return type inferred in source]"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "kind": "function",
+      "name": "supportsMixedQuery",
+      "signature": "(fw = '') [return type inferred in source]"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "kind": "function",
+      "name": "vnGrid",
+      "signature": "(first: number, count: number, step: number) [return type inferred in source]"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "kind": "function",
+      "name": "scenario",
+      "signature": "(mode: 'live' | 'batch', values: SessionOptions, caps: Capabilities): Wire"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "kind": "function",
+      "name": "advancedCommand",
+      "signature": "(spec: AdvancedSpec, caps: Capabilities): Wire"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "kind": "function",
+      "name": "readCommand",
+      "signature": "(epc: string, mem: number, ptr: number, words: number, caps: Capabilities) [return type inferred in source]"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "kind": "function",
+      "name": "readResult",
+      "signature": "(command: ReturnType<typeof readCommand>, reply: Wire) [return type inferred in source]"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "kind": "function",
+      "name": "decodeAdvanced",
+      "signature": "(view: DataView): Frame"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "kind": "class",
+      "name": "ReportTable",
+      "members": [
+        {
+          "name": "append",
+          "signature": "(frame: Frame) [return type inferred in source]"
+        }
+      ]
+    },
+    {
+      "source": "utils/nhrbParser.ts",
+      "kind": "function",
+      "name": "parseNhrbFile",
+      "signature": "(file: Uint8Array): NhrbParseResult"
+    },
+    {
+      "source": "utils/rfProfiles.ts",
+      "kind": "function",
+      "name": "profileById",
+      "signature": "(id: number) [return type inferred in source]"
+    },
+    {
+      "source": "utils/rfProfiles.ts",
+      "kind": "function",
+      "name": "profileName",
+      "signature": "(id: number) [return type inferred in source]"
+    },
+    {
+      "source": "utils/rfProfiles.ts",
+      "kind": "function",
+      "name": "profileDetails",
+      "signature": "(id: number) [return type inferred in source]"
+    },
+    {
+      "source": "utils/settingsProtocol.ts",
+      "kind": "function",
+      "name": "isSettingsError",
+      "signature": "(data: any) [return type inferred in source]"
+    },
+    {
+      "source": "utils/settingsProtocol.ts",
+      "kind": "function",
+      "name": "parseSettingReading",
+      "signature": "(id: SettingId, data: any): SettingReading | null"
+    },
+    {
+      "source": "utils/settingsProtocol.ts",
+      "kind": "function",
+      "name": "describeSetting",
+      "signature": "(id: SettingId, reading: SettingReading): string"
+    },
+    {
+      "source": "utils/settingsProtocol.ts",
+      "kind": "function",
+      "name": "prepareSettingApply",
+      "signature": "(request: Extract<SettingsRequest, { mode: 'apply' }>): { command: DeviceCommand; expected: SettingReading }"
+    }
+  ],
+  "types": [
+    {
+      "source": "types.ts",
+      "name": "ConnectionStatus",
+      "definition": "export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'updating' | 'error';"
+    },
+    {
+      "source": "types.ts",
+      "name": "ScanMode",
+      "definition": "export type ScanMode = 'interactive' | 'batch';"
+    },
+    {
+      "source": "types.ts",
+      "name": "TagVisibility",
+      "definition": "export type TagVisibility = 'active' | 'stale';"
+    },
+    {
+      "source": "types.ts",
+      "name": "ScanStats",
+      "definition": "export interface ScanStats {\n  visibleTags: number;\n  totalReads: number;\n  readsPerSecond: number;\n  uniquePerSecond: number;\n  averageRssi: number | null;\n  peakRssi: number | null;\n}"
+    },
+    {
+      "source": "types.ts",
+      "name": "Tag",
+      "definition": "export interface Tag {\n  epc: string;\n  timestamp: number;\n  firstSeen?: number;\n  rssi?: number;\n  count: number;\n  antenna?: number;\n  delta?: number;\n  lastRssi?: number;\n  lastSeen?: number;\n  freshness?: number;\n  visibility?: TagVisibility;\n}"
+    },
+    {
+      "source": "types.ts",
+      "name": "SettingsSyncRevision",
+      "definition": "export interface SettingsSyncRevision {\n  deviceName: number;\n  power: number;\n  linkProfile: number;\n  qSession: number;\n  queryParams: number;\n  tagFocus: number;\n  regionBand: number;\n}"
+    },
+    {
+      "source": "types.ts",
+      "name": "RegionBandPreset",
+      "definition": "export type RegionBandPreset = import('./utils/gen2').Band;"
+    },
+    {
+      "source": "types.ts",
+      "name": "RegionBandSelection",
+      "definition": "export type RegionBandSelection = RegionBandPreset | 'Custom';"
+    },
+    {
+      "source": "types.ts",
+      "name": "RegionBandMode",
+      "definition": "export type RegionBandMode = 'template' | 'custom' | 'native' | 'unknown';"
+    },
+    {
+      "source": "types.ts",
+      "name": "RegionBandConfig",
+      "definition": "export interface RegionBandConfig {\n  val: string;\n  mode: RegionBandMode;\n  freband?: number;\n  min?: number;\n  max?: number;\n  startKHz?: number;\n  count?: number;\n  space125KHz?: number;\n  stepKHz?: number;\n  save?: boolean;\n}"
+    },
+    {
+      "source": "types.ts",
+      "name": "BatteryProtectionState",
+      "definition": "export type BatteryProtectionState = 'normal' | 'warning' | 'critical' | 'shutdown';"
+    },
+    {
+      "source": "types.ts",
+      "name": "BatteryLoadState",
+      "definition": "export type BatteryLoadState = 'idle' | 'load';"
+    },
+    {
+      "source": "types.ts",
+      "name": "BatteryChargePhase",
+      "definition": "export type BatteryChargePhase =\n  | 'unknown'\n  | 'not charging'\n  | 'trickle'\n  | 'precharge'\n  | 'fast CC'\n  | 'taper CV'\n  | 'top-off'\n  | 'terminated';"
+    },
+    {
+      "source": "types.ts",
+      "name": "BatterySnapshot",
+      "definition": "export interface BatterySnapshot {\n  /** GPIO7/FETOUT voltage; it can differ from battery voltage while charging. */\n  voltageMv: number;\n  batteryVoltageMv?: number;\n  source?: 'bq' | 'fetout' | 'unknown';\n  gaugeSource?: 'firmware' | 'legacy-voltage';\n  valid?: boolean;\n  full?: boolean;\n  protectionState: BatteryProtectionState;\n  loadState?: BatteryLoadState;\n  visualPercent: number;\n  chargePhase?: BatteryChargePhase;\n  vbusMv?: number;\n  batteryCurrentMa?: number;\n  pdVoltageMv?: number;\n  pdCurrentMa?: number;\n  chargerFaultMask?: number;\n  receivedAtMs: number;\n  stale: boolean;\n}"
+    },
+    {
+      "source": "types.ts",
+      "name": "Settings",
+      "definition": "export interface Settings {\n  fccMode?: 'NORMAL' | 'LAB';\n  power: number;\n  buzzer: boolean;\n  tagFocus: boolean;\n  fastTid: boolean;\n  linkProfile: number;\n  qValue: number;\n  target?: number;\n  session: number;\n  scanParams: {\n    interval: number;\n    dwell: number;\n    count: number;\n    append?: number;\n  };\n  version: string;\n  /** Firmware inside the purchased UHF module, reported by GRI.ver. */\n  moduleVersion?: string;\n  moduleType?: number;\n  temperature: number;\n  batterySnapshot: BatterySnapshot | null;\n  /** Short, human-readable name shown in the UI (for example NHR10-8658A8). */\n  deviceInfo: string;\n  /** Exact UTF-8 GAP/advertising name returned by GDN. */\n  deviceName: string;\n  /** Full identity verified from the firmware DI response; never used as the primary label. */\n  deviceCanonicalId: string;\n  regionBand?: RegionBandConfig;\n  syncRevision?: SettingsSyncRevision;\n}"
+    },
+    {
+      "source": "types.ts",
+      "name": "LogEntry",
+      "definition": "export interface LogEntry {\n  type: 'info' | 'error' | 'rx' | 'tx';\n  message: string;\n  timestamp: number;\n  notice?: { id: string; title: string };\n}"
+    },
+    {
+      "source": "types.ts",
+      "name": "WriteStatus",
+      "definition": "export type WriteStatus = 'idle' | 'pending' | 'success' | 'error';"
+    },
+    {
+      "source": "types.ts",
+      "name": "LocateSignalState",
+      "definition": "export type LocateSignalState = 'idle' | 'waiting' | 'detected' | 'lost';"
+    },
+    {
+      "source": "types.ts",
+      "name": "ScanType",
+      "definition": "export type ScanType = 'interactive' | 'batch' | null;"
+    },
+    {
+      "source": "types.ts",
+      "name": "FileTransferStatus",
+      "definition": "export type FileTransferStatus = 'idle' | 'requesting' | 'saving' | 'transferring' | 'parsing' | 'complete' | 'error';"
+    },
+    {
+      "source": "types.ts",
+      "name": "BatchHistoryRecord",
+      "definition": "export interface BatchHistoryRecord {\n  INDEX: number;\n  EPC: string;\n}"
+    },
+    {
+      "source": "types.ts",
+      "name": "BatchSaveState",
+      "definition": "export type BatchSaveState = 'idle' | 'saving' | 'saved' | 'save_failed';"
+    },
+    {
+      "source": "types.ts",
+      "name": "BatchSaveInfo",
+      "definition": "export interface BatchSaveInfo {\n  state: BatchSaveState;\n  progress: number;\n  written: number;\n  total: number;\n}"
+    },
+    {
+      "source": "services/bleService.ts",
+      "name": "BluetoothDevice",
+      "definition": "export interface BluetoothDevice extends EventTarget {\n  id: string;\n  name?: string;\n  gatt?: BluetoothRemoteGATTServer;\n}"
+    },
+    {
+      "source": "services/bleService.ts",
+      "name": "BluetoothRemoteGATTServer",
+      "definition": "export interface BluetoothRemoteGATTServer {\n  device: BluetoothDevice;\n  connected: boolean;\n  connect(): Promise<BluetoothRemoteGATTServer>;\n  disconnect(): void;\n  getPrimaryService(service: string | number): Promise<BluetoothRemoteGATTService>;\n}"
+    },
+    {
+      "source": "services/bleService.ts",
+      "name": "BluetoothRemoteGATTCharacteristic",
+      "definition": "export interface BluetoothRemoteGATTCharacteristic extends EventTarget {\n  properties?: BluetoothCharacteristicProperties;\n  value?: DataView;\n  writeValue(value: BufferSource): Promise<void>;\n  writeValueWithResponse?(value: BufferSource): Promise<void>;\n  writeValueWithoutResponse?(value: BufferSource): Promise<void>;\n  startNotifications(): Promise<BluetoothRemoteGATTCharacteristic>;\n  stopNotifications?(): Promise<BluetoothRemoteGATTCharacteristic>;\n  readValue?(): Promise<DataView>;\n}"
+    },
+    {
+      "source": "services/bleService.ts",
+      "name": "OtaBleSession",
+      "definition": "export interface OtaBleSession {\n  device: BluetoothDevice | null;\n  canonicalId: string | null;\n  getServer(): Promise<BluetoothRemoteGATTServer>;\n  release(resume: boolean): Promise<boolean>;\n}"
+    },
+    {
+      "source": "services/bleService.ts",
+      "name": "BleDeviceIdentity",
+      "definition": "export type BleDeviceIdentity = {\n  canonicalId: string;\n  displayId: string;\n  advertisedName: string;\n  model: string;\n  firmware: string;\n  hardware: string;\n  manufacturer: string;\n};"
+    },
+    {
+      "source": "services/firmwareUpdateService.ts",
+      "name": "UpdateStage",
+      "definition": "export type UpdateStage = 'idle' | 'preparing' | 'review' | 'transferring' | 'verifying' | 'restarting' | 'confirmed' | 'failed' | 'cancelled';"
+    },
+    {
+      "source": "services/firmwareUpdateService.ts",
+      "name": "UpdateState",
+      "definition": "export interface UpdateState {\n  stage: UpdateStage; active: boolean; cancellable: boolean; percent: number; bytes: number; total: number;\n  elapsed: number; remaining: number | null; message: string; info?: OtaInfo; target?: string; transport?: OtaTransportKind;\n}"
+    },
+    {
+      "source": "services/otaPackage.ts",
+      "name": "OtaPackage",
+      "definition": "export interface OtaPackage {\n  bytes: Uint8Array; manifest: Uint8Array; image: Uint8Array; size: number;\n  version: string; project: string; imageHash: string; packageHash: string;\n  source: 'engineering' | 'release'; name: string; releaseNotes?: string;\n}"
+    },
+    {
+      "source": "services/otaProtocol.ts",
+      "name": "OtaTransportKind",
+      "definition": "export type OtaTransportKind = 'ble' | 'usb';"
+    },
+    {
+      "source": "services/otaProtocol.ts",
+      "name": "OtaInfo",
+      "definition": "export interface OtaInfo {\n  product: string; hw: string; id: string; fw: string; project: string; protocol: number;\n  max_frame: number; stream_window?: number; ota: string; usb?: string; profile?: string;\n  slot_size: number; slot?: string; charge_only: boolean; ready: boolean; pending: boolean;\n}"
+    },
+    {
+      "source": "services/otaProtocol.ts",
+      "name": "OtaStatus",
+      "definition": "export interface OtaStatus { state: number; error: number; source: number; seq: number; offset: number; total: number }"
+    },
+    {
+      "source": "services/otaProtocol.ts",
+      "name": "OtaEvent",
+      "definition": "export type OtaEvent = (event: string, detail?: Record<string, unknown>) => void;"
+    },
+    {
+      "source": "services/otaProtocol.ts",
+      "name": "OtaTransport",
+      "definition": "export interface OtaTransport {\n  readonly kind: OtaTransportKind;\n  readonly source: number;\n  readonly disconnected: boolean;\n  info(): Promise<OtaInfo>;\n  status(timeout?: number): Promise<OtaStatus>;\n  write(frame: Uint8Array): Promise<void>;\n  waitStatus(accept: (status: OtaStatus) => boolean, timeout: number, cancelled: () => boolean): Promise<OtaStatus>;\n  reconnect(): Promise<OtaInfo>;\n  close(): Promise<void>;\n  disconnect(): void;\n}"
+    },
+    {
+      "source": "services/otaUsbTransport.ts",
+      "name": "OtaUsbDevice",
+      "definition": "export interface OtaUsbDevice {\n  vendorId: number; productId: number; productName?: string; serialNumber?: string; opened: boolean;\n  configuration?: { configurationValue: number; interfaces: { interfaceNumber: number; alternate: { interfaceClass: number; endpoints: UsbEndpoint[] } }[] };\n  open(): Promise<void>; close(): Promise<void>; selectConfiguration(value: number): Promise<void>; claimInterface(value: number): Promise<void>;\n  transferOut(endpoint: number, bytes: Uint8Array): Promise<{ status: string; bytesWritten: number }>;\n  transferIn(endpoint: number, length: number): Promise<{ status: string; data?: DataView }>;\n  controlTransferOut(setup: { requestType: string; recipient: string; request: number; value: number; index: number }): Promise<unknown>;\n}"
+    },
+    {
+      "source": "services/otaUsbTransport.ts",
+      "name": "OtaUsb",
+      "definition": "export interface OtaUsb extends EventTarget {\n  requestDevice(options: { filters: typeof USB_ID[] }): Promise<OtaUsbDevice>;\n  getDevices(): Promise<OtaUsbDevice[]>;\n}"
+    },
+    {
+      "source": "hooks/useFirmwareUpdate.ts",
+      "name": "FirmwareUpdate",
+      "definition": "export type FirmwareUpdate = ReturnType<typeof useFirmwareUpdate>;"
+    },
+    {
+      "source": "hooks/useGen2.ts",
+      "name": "InventoryRun",
+      "definition": "export type InventoryRun = {\n  spec: AdvancedSpec; rows: Report[]; gaps: number; restarts: number;\n  startedAt: number; stoppedAt: number | null;\n};"
+    },
+    {
+      "source": "hooks/useGen2.ts",
+      "name": "Gen2Controller",
+      "definition": "export type Gen2Controller = ReturnType<typeof useGen2>;"
+    },
+    {
+      "source": "hooks/useScanLogic.ts",
+      "name": "ScanExclusions",
+      "definition": "export interface ScanExclusions {\n  tags: Tag[];\n  stats: ScanStats;\n  excludeTag: (epc: string) => void;\n  restoreTag: (epc: string) => void;\n  restoreAll: () => void;\n  clear: () => void;\n}"
+    },
+    {
+      "source": "hooks/useSettingsActions.ts",
+      "name": "SettingsActivity",
+      "definition": "export type SettingsActivity = { id: SettingsRequest['id']; mode: SettingsRequest['mode']; phase: 'Reading' | 'Applying' | 'Verifying' | 'Saving'; title: string };"
+    },
+    {
+      "source": "utils/deviceName.ts",
+      "name": "DeviceNameValidation",
+      "definition": "export type DeviceNameValidation = {\n  valid: boolean;\n  byteLength: number;\n  error: string | null;\n};"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "name": "Wire",
+      "definition": "export type Wire = { cmd: string; [key: string]: unknown };"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "name": "Capabilities",
+      "definition": "export type Capabilities = { scn?: number; goal?: number; rd?: number; tid?: number; mixed?: number; gsstat?: number };"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "name": "InventoryMode",
+      "definition": "export type InventoryMode = 'live' | 'batch' | 'tid' | 'mixed';"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "name": "AdvancedSpec",
+      "definition": "export type AdvancedSpec = { mode: 'tid' | 'mixed'; mem: 2 | 3; ptr: number; words: number; duration_ms: number };"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "name": "ScanMode",
+      "definition": "export type ScanMode = keyof typeof scanModes;"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "name": "TimedMode",
+      "definition": "export type TimedMode = Exclude<ScanMode, 'epc'>;"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "name": "Report",
+      "definition": "export type Report = { epc: string; value: string; signal: number; delta: number; total: number };"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "name": "Frame",
+      "definition": "export type Frame = { cmd: 'tid_tags' | 'mixed_tags'; seq: number; rows: Report[]; mem?: number; ptr?: number; words?: number };"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "name": "SessionOptions",
+      "definition": "export type SessionOptions = Partial<Record<'power' | 'q' | 'session' | 'tf' | 'max_epcs' | 'duration_ms' | 'prefix', string>>;"
+    },
+    {
+      "source": "utils/gen2.ts",
+      "name": "Band",
+      "definition": "export type Band = keyof typeof bands;"
+    },
+    {
+      "source": "utils/nhrbParser.ts",
+      "name": "NhrbHeader",
+      "definition": "export interface NhrbHeader {\n  recordCount: number;\n  payloadBytes: number;\n  payloadCrc32: number;\n  timestampUnix: number;\n  maxEpcLenBytes: number;\n}"
+    },
+    {
+      "source": "utils/nhrbParser.ts",
+      "name": "NhrbParseResult",
+      "definition": "export interface NhrbParseResult {\n  header: NhrbHeader;\n  epcs: string[];\n}"
+    },
+    {
+      "source": "utils/rfProfiles.ts",
+      "name": "Preset",
+      "definition": "export type Preset = typeof presets[number]['mode'];"
+    },
+    {
+      "source": "utils/settingsProtocol.ts",
+      "name": "SettingValues",
+      "definition": "export interface SettingValues {\n  power: number;\n  'device-name': string;\n  profile: number;\n  'q-session': { q: number; session: number };\n  'query-params': { interval: number; dwell: number; append: number };\n  'tag-focus': boolean;\n  'saved-focus': boolean;\n  baseband: {profile:number; q:number; session:number; target:number};\n  'region-band': { selection: RegionBandSelection; startKHz: number; count: number; space125KHz: number; save: boolean; extended?: boolean; range?: [number,number] };\n}"
+    },
+    {
+      "source": "utils/settingsProtocol.ts",
+      "name": "SettingId",
+      "definition": "export type SettingId = keyof SettingValues;"
+    },
+    {
+      "source": "utils/settingsProtocol.ts",
+      "name": "SettingsRequest",
+      "definition": "export type SettingsRequest = { id: SettingId; mode: 'read'; extended?: boolean }\n  | { [K in SettingId]: { id: K; mode: 'apply'; value: SettingValues[K] } }[SettingId]\n  | { id: 'config'; mode: 'save' };"
+    },
+    {
+      "source": "utils/settingsProtocol.ts",
+      "name": "SettingReading",
+      "definition": "export type SettingReading = Record<string, string | number | boolean>;"
+    },
+    {
+      "source": "utils/settingsProtocol.ts",
+      "name": "DeviceCommand",
+      "definition": "export type DeviceCommand = { cmd: string; [key: string]: unknown };"
+    }
+  ],
+  "sources": [
+    {
+      "path": "App.tsx",
+      "sha256": "6d9a6b134f017250b7cfef31da478836633aabb190e33b0063e9784703001a57"
+    },
+    {
+      "path": "components/dashboard/DashboardLayout.tsx",
+      "sha256": "6c888c1b90859a8f7d03ac6f1d20c8db6ae34446611dd3c47252360e28044c86"
+    },
+    {
+      "path": "components/dashboard/DebugTab.tsx",
+      "sha256": "d9e3797fa916f392b0bec1d96622741d6d0380269437ab5d872bd6b6ef32b633"
+    },
+    {
+      "path": "components/dashboard/FirmwareUpgradeTab.tsx",
+      "sha256": "3b6f264d713d67bf4dc3d2b9285ef03f35b57b876e520b33d2f70f051bcb86d1"
+    },
+    {
+      "path": "components/dashboard/Gen2Tab.tsx",
+      "sha256": "f1a17aef9dc0b5a8b3607991837e9dce047fb27b4f08eb48f76306fa5af8949a"
+    },
+    {
+      "path": "components/dashboard/HistoryTab.tsx",
+      "sha256": "410f10f7bda6f2ad51b8ec90fd96c8d8277d3a653bb5a8566998e4d292ad2e56"
+    },
+    {
+      "path": "components/dashboard/LocateTab.tsx",
+      "sha256": "9498e98716027183d4e43512608784e09b6430cba1b24a060eaab8da3673944a"
+    },
+    {
+      "path": "components/dashboard/OperationsTab.tsx",
+      "sha256": "5937ade38dbb57b54c4e0c7b9bd6d95dcc2cc4d428e4ff9ef048bba142f399f0"
+    },
+    {
+      "path": "components/dashboard/PageHeader.tsx",
+      "sha256": "d75c940b32c51df91d1e4387fd3af45c754e0019c34f37d9c3eaaca52c157b3b"
+    },
+    {
+      "path": "components/dashboard/ReaderSpecifications.tsx",
+      "sha256": "743dec4567542a6124dc294b9325e471eecdab72b56048471dd6a540d6b2e609"
+    },
+    {
+      "path": "components/dashboard/ScannedTagPicker.tsx",
+      "sha256": "5a0150660709f86130f985c4d65e11f0a9c8665587e3189280df648f511ce3a6"
+    },
+    {
+      "path": "components/dashboard/ScannerTab.tsx",
+      "sha256": "3072a8249e0b28601b0bb25b31703110dd3084991636740a646a3c4f97277bd9"
+    },
+    {
+      "path": "components/dashboard/SettingsTab.tsx",
+      "sha256": "07264d78ae500825325ae62d1b3eeec8b00dddc2591378f0184b6cca08f8bf6a"
+    },
+    {
+      "path": "components/dashboard/TimedInventory.tsx",
+      "sha256": "8981752fc37c2acace66b67c2e30b8e69542bfb094ced0536738a5e4d5f3c1bc"
+    },
+    {
+      "path": "components/dashboard/TopBar.tsx",
+      "sha256": "dbef4ea6f9ab309fac8bade1947a51ec568c9d0e8c230c210bb1d8e0dbb5d34f"
+    },
+    {
+      "path": "docs/firmware-upgrade.md",
+      "sha256": "28ca4d6dbba3fec26132d1b3f4a5cff0ab83020e5f1e995a6b7b9528576ef0c5"
+    },
+    {
+      "path": "docs/settings-firmware-contract.md",
+      "sha256": "0a95240ad516dd061e99ad648d540bfdb8719d14ed51ce6e6b749943e3a9f2e8"
+    },
+    {
+      "path": "hooks/useFileTransfer.ts",
+      "sha256": "191c7a68121068bd6fc990f9d6b39e5e8068a7e3d3e03e65424b6df399ceb1c1"
+    },
+    {
+      "path": "hooks/useFirmwareUpdate.ts",
+      "sha256": "6a55e0096b29a14ffe22727a76ab71e29ba197f55a40175adc534b96091d0f2b"
+    },
+    {
+      "path": "hooks/useGen2.ts",
+      "sha256": "0cf958b6f57397438804d1823f2efc5ba60124d851ff04101d7f6154af843a1b"
+    },
+    {
+      "path": "hooks/useLocateLogic.ts",
+      "sha256": "35bd8d77cac9cac53fc184f5b8862fc17cdd18f48a806e83b1c1769e67a589a8"
+    },
+    {
+      "path": "hooks/useNotifications.ts",
+      "sha256": "0dd2895f08a4db2e3006f9853529c91c19aad095b97a0acff070d7660a1310b4"
+    },
+    {
+      "path": "hooks/useRFIDConnection.ts",
+      "sha256": "940f327cecc5a9a7a725f99a14437074b5eaba2932419d267546273b1a3764cf"
+    },
+    {
+      "path": "hooks/useScanLogic.ts",
+      "sha256": "5c6a3c567aa15a5bf998deb47d05ebc3107319bb0323a5ea8d8b34e4be2d6e9f"
+    },
+    {
+      "path": "hooks/useSettingsActions.ts",
+      "sha256": "3989ce63235e6e861415927a3a7d7893dcf212815b4b8715b3e182ae8fc24a49"
+    },
+    {
+      "path": "package.json",
+      "sha256": "88cee632fa66f162ef2218d4ac433bab24ad7177be201ab1e38f215365bb2c7b"
+    },
+    {
+      "path": "services/bleService.ts",
+      "sha256": "ccab1bd3038a98fb00cb15d986d06d5b6314f821dfc91af52b7b421bf4782827"
+    },
+    {
+      "path": "services/firmwareUpdateService.ts",
+      "sha256": "0cdb6b65d13d6e10032d172bb3c14c373b4a43508560e8f4da12a06829765598"
+    },
+    {
+      "path": "services/otaBleTransport.ts",
+      "sha256": "8f7d00bb68aa401686f88ff2e56d1c5172f9e1a9d6b28cdb477ad7dc87f6dd86"
+    },
+    {
+      "path": "services/otaPackage.ts",
+      "sha256": "7eeb78fbc24af1d73964e40134f17ab62ad2db089d13d7951da9aeb9ede0fe7b"
+    },
+    {
+      "path": "services/otaProtocol.ts",
+      "sha256": "41250c802a6cb9c8f8c93f19e73881616910e771c9b82a82f8318176d79473c2"
+    },
+    {
+      "path": "services/otaRelease.ts",
+      "sha256": "13900a1b7aab697304c2d59fc048fe63c7acce91dcf3cd3d9eb225a11989c0eb"
+    },
+    {
+      "path": "services/otaUsbTransport.ts",
+      "sha256": "8de1aabfa4238ba81ae514b8d4c26c0d3c36b01aaa07136e6a04c6f5bb4d2a1d"
+    },
+    {
+      "path": "types.ts",
+      "sha256": "ab5a99772af4486f4d3bd06623d5817c4bc19211c19b4c205a9091bcb3cb5c3f"
+    },
+    {
+      "path": "utils/battery.ts",
+      "sha256": "e202886af4b9333d549ac32fcdbdee6d685c78ca0960b79e8203808532affecb"
+    },
+    {
+      "path": "utils/deviceIdentity.ts",
+      "sha256": "14a111d171c5a9cb3db49c69829c8468d3fc7c4392cb64a22d08eec2daa455e2"
+    },
+    {
+      "path": "utils/deviceName.ts",
+      "sha256": "2e8ae5dcdecd78bf98fc05983465c95f4e534a0f46d33aa601267940935e8a6d"
+    },
+    {
+      "path": "utils/gen2.ts",
+      "sha256": "82fc59ba15ff1a68afb177ef3a2ed0bd5bafa423ace3e836bfe813e51080b50c"
+    },
+    {
+      "path": "utils/nhrbParser.ts",
+      "sha256": "e157b10e2e9fcce9edb260c81ee8eb8b05137d3606460d0bcd555c3ee2014725"
+    },
+    {
+      "path": "utils/rfProfiles.ts",
+      "sha256": "f171abfab5737af9888936211026b8ec9148187e8bdfb127b62542b31fef40c9"
+    },
+    {
+      "path": "utils/settingsProtocol.ts",
+      "sha256": "3d4e42962368b93ce4427c40659057e68e8bd7438d9d71b705f0e88ef56f7f94"
+    },
+    {
+      "path": "vite.config.ts",
+      "sha256": "72dc2ae97d52d4e5b149bf3215ae79a6caae81613cec2b714388ed6fec21ea6d"
+    }
+  ]
+}

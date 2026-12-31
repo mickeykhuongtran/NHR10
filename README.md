@@ -1,8 +1,25 @@
 # Nextwaves NHR-10 RFID Bluetooth Integration Manual
 
+The **[NHR10-C API/SDK integration reference](public/integration-manual/index.html)** is served at **`/integration-manual`** in development, preview and Vercel deployments. It covers connection setup, SDK calls, BLE payloads/replies, required call sequences and optional OTA. Full source signatures and types are in the [API catalogue](public/integration-manual/api-reference.json); native adapters are implemented separately.
+
+After changing protocol or documented source APIs, run `node scripts/check-integration-manual.mjs --update` to refresh the catalogue and source hashes, then `node scripts/check-integration-manual.mjs` to check coverage. Review and update the prose when a source hash changes; catalogue generation alone does not update the manual's explanations.
+
 I’m sharing this guide to help developers understand how to operate the current web app and integrate its RFID Bluetooth control logic into other apps or platforms.
 
 The goal is to make the repository easy to reuse: keep the stable device-control flow, separate it from the current UI, and rebuild it safely for web, mobile, desktop, or native BLE applications.
+
+## NHR-10C handheld demo · mix.1
+
+Run `npm ci` and `npm run dev`. Use the local URL printed by Vite in a Web Bluetooth browser. Use HTTPS for a remote origin. The technical console uses the Nextwaves brand and locally bundled Source Sans 3.
+
+1. Use **Connect device** and check the reader, profile, region and power. Let the firmware finish saving a running offline Batch.
+2. In **Scan tags**, select **EPC**, **EPC + TID**, **TID only** or **EPC + User** at the start of the toolbar. Options are enabled only after a reader confirms support. Switch views without issuing a scan command. **Expand table** keeps start and stop available. Use **Exit focus** or **Esc** to return.
+   - **EPC** is the default. Live uses S/X and **Scan to device** uses SB/XB. Open **Scan options → Session options** for a prefix, temporary RF overrides or automatic limits on compatible readers. A new Batch replaces the previous file. Export it first from **Saved data**.
+   - **TID only** and **EPC + TID** default to six TID words. **EPC + User** defaults to one User word. Set the first word, word count and duration under **Scan options**. Start scan uses SCN and defaults to five seconds. After stopping, the controller checks that the reader is idle and back in EPC mode. Each mode retains its latest table until another scan in the same mode, Clear results or disconnect. Export CSV before disconnecting.
+   - Each pair of EPC and returned memory data has a separate row. Matching segments can represent multiple tags. Find uses the EPC only. Check sequence gaps and counter restarts before using totals.
+3. **Advanced → Read memory** (on mobile, **More → Read memory**) targets one unique EPC with RD. Use this page to check supported commands, session and mask.
+4. Open **Advanced** in the desktop sidebar or **More** in the mobile dock for **Device settings**, **Diagnostics** and the integration guide. Use the [settings contract](docs/settings-firmware-contract.md) for native plans and Custom restrictions. **Upgrade firmware** remains separate from inventory.
+5. Run `npm run lint`, `npm test`, `node scripts/check-integration-manual.mjs` and `npm run build`. These checks do not replace device or phone validation.
 
 ## 1. System Scope
 
@@ -50,7 +67,7 @@ npm run lint
 
 The controller opens on **Scan tags**, with a three-step connection and inventory guide. Main navigation contains **Scan tags**, **Find a tag**, **Write EPC**, and **Saved data**. **Advanced** contains **Device settings** and **Diagnostics**; the Develop/camera tab has been removed.
 
-- **Scan tags:** Start scan shows live EPCs. Scan to device records a batch on the reader. Scan options holds RF presets and the stale-tag timeout, entered directly in milliseconds. Find tag carries an EPC into the locating view. Excluded tags can be restored.
+- **Scan tags:** Start scan shows live EPCs. Scan to device records a batch on the reader. Scan options holds RF presets and the stale-tag timeout, entered directly in milliseconds. Find tag carries an EPC into the locating view. Exclude moves chosen EPCs into a separate tracking group with its own read statistics.
 - **Find a tag:** Select a scanned EPC or enter it manually. Positive firmware signal values are labelled reader units; negative RSSI values are labelled dBm. The signal bar is relative, not a distance estimate.
 - **Write EPC:** Validate hexadecimal words, review the selected data, and confirm before writing. Advanced memory writing stays collapsed until needed. A missing write acknowledgement times out after 10 seconds and asks the operator to verify the tag before retrying.
 - **Saved data:** Stop and save the batch, then retrieve its EPC list. CSV, TXT, JSON, and sharing are available after download. Clear preview only clears the browser data.
@@ -81,7 +98,7 @@ For browser UI checks, run the development server and open `/tests/ui.html`. Thi
 4. Select the device by its configured advertising name. A factory/default unit uses `NHR10-XXXXXX`; legacy `NHR-10` and `Nextwaves` names remain supported during migration.
 5. The app connects to GATT, gets service `FF`, discovers characteristics `FF01`, `FF02`, and `FF03`, and starts notifications on `FF01`.
 6. The web client issues `DI` over `FF01` and verifies its Canonical ID (`NHR10-` plus 12 hexadecimal MAC digits). For a default `NHR10-XXXXXX` name it also verifies the six-digit suffix; a configured free-form name remains separate from identity. It does not read Device Information Serial Number `0x2A25`, which Web Bluetooth blocklists for privacy.
-7. Only after identity verification succeeds does the app mark the transport ready and read the initial reader state: configured Bluetooth name, firmware, battery, power, link profile, Q/session, query params, Tag Focus, region, and temperature.
+7. After identity verification, the app reads the initial reader state and waits for each reply: configured Bluetooth name, firmware, battery, power, link profile, Q/session, query params, Tag Focus, region, and temperature. Controls and polling stay paused until this synchronization finishes, including after reconnect.
 
 After connection, the app starts a heartbeat loop to verify that the device is still online. If the GATT link drops unexpectedly, the app invalidates the old GATT characteristics and makes five bounded reconnect attempts (0.5 s, 1 s, 2 s, 4 s, and 8 s delays) against the same browser-authorized device. Every successful reconnect rediscovers services/characteristics, re-enables notifications, revalidates identity through `DI`, and resynchronizes reader state. A user-requested disconnect never triggers automatic reconnect.
 
@@ -92,11 +109,18 @@ The Scanner tab is used for realtime inventory and batch mode.
 Interactive scan:
 
 1. Press `Start scan`.
-2. The app clears the previous tag list.
+2. The app resets previous measurements and keeps the selected excluded EPC list.
 3. The app sends `{ "cmd": "S" }` through `FF01`.
 4. The reader starts inventory.
 5. The reader sends `live_tags` notifications through `FF01`.
 6. The app merges tags by EPC and updates count, RSSI, first seen, and last seen.
+
+Excluded EPC tracking:
+
+- Live and Excluded statistics are scoped to their own groups. Excluded shows tags read / tracked, tags reading now (seen within 1.2 seconds during a live scan), total reads, and reads per second. Each tracked row shows its count, last signal, and detection status.
+- **Clear excluded** resets only that group's counts, signal data, and detection status while keeping every selected EPC. **Clear results** resets only Live measurements. Neither action stops scanning. Subsequent reads are measured from the most recent received device counter, so a cumulative firmware count does not bring cleared reads back.
+- **Restore** / **Restore all** move EPCs and their current measurements back to Live. Starting a new scan or disconnecting resets measurements in both groups but retains the selected EPCs for the next scan. The selection lasts until restored or the app is reloaded.
+- Stale filtering hides Live rows without deleting session counters. Excluded rows remain visible when absent from the RF field, and continue updating even while another workspace tab is open. Rates return to zero when there are no new reads or scanning stops. Exclusion groups browser measurements; it does not change the reader's RF inventory or remove RF collisions caused by other tags.
 7. The UI renders the tag list with throttling to stay smooth at high tag rates.
 8. Press `Stop scan`; the app sends `{ "cmd": "X" }` in a short repeated burst to improve reliability in noisy BLE environments.
 
@@ -109,15 +133,15 @@ Batch mode:
 5. If the reader returns `saving` or `busy`, the app waits until device-side saving is complete.
 6. Batch data is downloaded from the Storage tab using the `FF02`/`FF03` file-transfer flow.
 
-Scanner presets:
+#### RF presets in Scan options
 
-| Preset | Meaning |
-|---|---|
-| `STANDARD` | Balanced inventory scanning for normal or dense tag populations |
-| `QUICK` | Faster scanning for fewer tags or quick tracking |
-| `DEEP` | Prioritizes read range for longer-distance tag search |
+| Preset | Profile | BLF | Encoding | Tari | Q / session / Tag Focus | Suggested use |
+|---|---:|---|---|---|---|---|
+| Quick | 11 | 640 kHz | FM0 | 7.5 µs | 2 / S0 / off | Small groups near the antenna |
+| Standard | 53 | 640 kHz | Miller 4 | 7.5 µs | 4 / S1 / on | Routine counts and search |
+| Deep | 13 | 160 kHz | Miller 8 | 20 µs | 4 / S1 / on | Intermittent reads |
 
-Presets currently send baseband configuration and Tag Focus commands over BLE.
+Preset buttons apply the configuration immediately with SRP and TF and request fresh values. A preset is highlighted only when all four fields match. **Device settings → RF Link Profile** previews an individual profile, with **Apply** required to send SLP. See the [12 EX10 link profiles](docs/settings-firmware-contract.md#ex10-link-profiles) for the profile list and firmware limits.
 
 ### 3.3 Locate Tab
 
@@ -172,7 +196,7 @@ The Settings tab reads and writes reader configuration:
 |---|---|---|---|
 | Bluetooth device name | `GDN` | `SDN` | Persistent GAP/advertising name, 1–14 UTF-8 bytes |
 | RF output power | `GP` | `SP` | dBm value |
-| RF link profile | `GLP` | `SLP` | Example profiles: 11/13/53 |
+| RF link profile | `GLP` | `SLP` | 12 EX10 Format 1 entries with BLF, encoding and Tari |
 | Q/session | `GQS` | `SQS` | EPC Gen2 singulation parameters |
 | Query timing | `GQP` | `SQP` | interval, dwell, append |
 | Tag Focus | `GTF` | `TF`, `STF` | `TF` sets runtime value, `STF` saves it |
@@ -206,7 +230,7 @@ Module roles:
 - `hooks/useScanLogic.ts`: interactive scan, batch scan, live tag map, statistics, stop burst.
 - `hooks/useLocateLogic.ts`: locate state and RSSI response handling.
 - `hooks/useFileTransfer.ts`: file request, transfer progress, busy retry, NHRB parsing.
-- `utils/battery.ts`: validates `GB` telemetry and derives the shared relative battery gauge.
+- `utils/battery.ts`: validates `GB` telemetry, uses the firmware battery estimate, and retains a voltage-gauge fallback for legacy packets.
 - `utils/nhrbParser.ts`: batch file parser, independent from React.
 - `App.tsx`: connects `bleService` callbacks to hooks and protects operation mode routing.
 - `components/`: current UI. This can be replaced completely in another app.
@@ -328,13 +352,20 @@ await bleService.sendCommand({ cmd: 'S' });
 
 Keep both mechanisms when porting to another platform. In real BLE operation, writing too quickly can cause GATT errors, dropped commands, or firmware-side processing overload.
 
+The GET helpers also hold the queue until their matching firmware response arrives;
+an ATT write response alone only confirms delivery to the firmware queue. Initial
+and reconnect synchronization use these helpers. A missing terminal reply after
+three seconds closes that BLE session and reports the command that timed out,
+preventing a late reply from being mistaken for a new request. Normal settings
+Apply still uses its acknowledgement and read-back verification flow.
+
 Main commands:
 
 | Command | Purpose |
 |---|---|
 | `DI` | Read immutable device identity and firmware info |
 | `GDN` / `SDN` | Get/set the persistent GAP and advertising device name |
-| `GRI` | Read firmware/info |
+| `GRI` | Read UHF module firmware/info (separate from ESP application firmware in `DI.fw`) |
 | `GB` | Read battery |
 | `GT` | Read temperature |
 | `GP` / `SP` | Get/set RF power |
@@ -374,16 +405,25 @@ If an `FF01` notification starts with byte `{` (`0x7B`), the app decodes it as U
 Example:
 
 ```json
-{"cmd":"GB","voltage":7920,"state":"NORMAL","load":"idle","chg":"fast CC","vbus":9008,"ibat":846,"pd_v":9000,"pd_i":2000,"fault":0}
+{"cmd":"GB","voltage":8869,"state":"NORMAL","load":"idle","battery_mv":7920,"level":72,"full":false,"src":"bq","valid":true,"chg":"fast CC","fault":0}
 ```
 
-The app keeps `voltage` as integer pack millivolts and normalizes the protection
-state only for internal comparison. Charger fields are optional because the
+The app keeps `voltage` as integer GPIO7/FETOUT millivolts and normalizes the protection
+state only for internal comparison. FETOUT can be elevated while charging;
+`battery_mv` is the voltage selected by the firmware battery presentation.
+Charger fields are optional because the
 firmware can send either the extended response, the compact response, or
 `"chg":"unknown"` when fresh charger telemetry is unavailable.
 
-The displayed percentage is a relative five-zone gauge, not measured state of
-charge. `utils/battery.ts` interpolates 20% within each adjacent pair of bounds:
+Current firmware supplies `level` (0–100), `full`, `src` (`bq`, `fetout`, or
+`unknown`) and `valid`. The app uses that estimate, including the certified full
+state, instead of recalculating a percentage from FETOUT. A held or invalid view
+(`valid: false`) displays an unavailable reading immediately. Diagnostics retain
+FETOUT and the selected battery voltage separately. The estimate is not a fuel-gauge
+measurement of state of charge.
+
+For legacy packets without these presentation fields, `utils/battery.ts`
+retains the relative five-zone estimate, interpolating 20% between these bounds:
 
 ```text
 6000, 7000, 7400, 7700, 8000, 8400 mV
@@ -396,6 +436,10 @@ the next eligible poll. Any unsolicited `GB`, including warning and shutdown
 notifications, replaces the current snapshot. On disconnect or battery timeout,
 the last snapshot is retained with `stale: true`; it is never replaced with 0 V
 or 0%.
+
+`DI.fw` identifies the ESP application version used for OTA releases. `GRI.ver`
+identifies firmware inside the purchased UHF RFID module and appears separately
+in Diagnostics. A module reply cannot overwrite the application version.
 
 Web Bluetooth does not expose an API for explicitly requesting ATT MTU 185. The
 browser and operating system negotiate the MTU; deployments must verify that the
@@ -559,7 +603,7 @@ The key point: the new app does not have to use Web Bluetooth. As long as it kee
 
 ## Controller feedback and targeted writes
 
-Device settings now wait for device replies and verify Apply by reading the value back. See [the inspected firmware contract and missing Region/Save handlers](docs/settings-firmware-contract.md) before relying on those features.
+Device settings now wait for device replies and verify Apply by reading the value back. See [the current firmware contract and Region/Save limits](docs/settings-firmware-contract.md) before relying on those features.
 
 - Device activity occupies a fixed-height row. Pending commands disable conflicting controls without inserting inline notices or moving the page contents.
 - Find mode treats `F` with `rssi: -100` as the NHR-10 lost-target sentinel, not a measured signal. The available NHR-10 REVC firmware sends this after 2 seconds without a target read. A 2.5-second browser watchdog also clears a stale reading if that notification is missed. Waiting, detected, lost and stopped states remain separate; late packets for another EPC or a stopped session are ignored.
@@ -568,13 +612,3 @@ Device settings now wait for device replies and verify Apply by reading the valu
 - Quick EPC write sends an empty target EPC. The available firmware forwards this to the RFID module with a zero-length EPC selector; there is no firmware-side count check proving that exactly one physical tag is present. Do not assume that multiple tags must yield a failure. Isolate one tag for quick write, or select its EPC in Advanced memory write. Tags sharing an EPC still cannot be distinguished by an EPC-only selector.
 
 Validation: `npm run lint`, `npm test`, and `npm run build`. The development-only `/tests/ui.html` fixture provides command-wait, tag-lost and write-failure controls with simulated tags and continuous RX logs. It never connects to a reader and is not a production build entry point. Hardware write outcomes still require validation on the device and its installed firmware.
-
-
-Excluded EPC tracking:
-
-- Live and Excluded statistics are scoped to their own groups. Excluded shows tags read / tracked, tags reading now (seen within 1.2 seconds during a live scan), total reads, and reads per second. Each tracked row shows its count, last signal, and detection status.
-- **Clear excluded** resets only that group's counts, signal data, and detection status while keeping every selected EPC. **Clear results** resets only Live measurements. Neither action stops scanning. Subsequent reads are measured from the most recent received device counter, so a cumulative firmware count does not bring cleared reads back.
-- **Restore** / **Restore all** move EPCs and their current measurements back to Live. Starting a new scan or disconnecting resets measurements in both groups but retains the selected EPCs for the next scan. The selection lasts until restored or the app is reloaded.
-- Stale filtering hides Live rows without deleting session counters. Excluded rows remain visible when absent from the RF field, and continue updating even while another workspace tab is open. Rates return to zero when there are no new reads or scanning stops. Exclusion groups browser measurements; it does not change the reader's RF inventory or remove RF collisions caused by other tags.
-7. The UI renders the tag list with throttling to stay smooth at high tag rates.
-8. Press `Stop scan`; the app sends `{ "cmd": "X" }` in a short repeated burst to improve reliability in noisy BLE environments.

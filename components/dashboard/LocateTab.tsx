@@ -29,7 +29,7 @@ export const LocateTab: React.FC<LocateTabProps> = ({ isConnected, isBusy, tags,
     try { await (isLocating ? onStopLocate() : onLocate(targetEpc)); } finally { setPending(false); }
   };
   return <div className="page-content">
-    <PageHeader title="Find a tag" subtitle="Choose an EPC, then follow the signal to find your item." meta={<span className={`status-pill ${isLocating ? 'online' : ''}`}><span className="status-dot" />{isLocating ? 'Finding' : 'Ready'}</span>} />
+    <PageHeader title="Find a tag" className="lg:sr-only" />
     <div className="grid gap-5 xl:grid-cols-[340px_minmax(0,1fr)]">
       <section className="rounded-xl border border-slate-200 bg-white p-6">
         <p className="eyebrow">01 · Select a tag</p>

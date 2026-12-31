@@ -1,3 +1,6 @@
+import { presets, type Preset } from './utils/rfProfiles';
+import { useGen2 } from './hooks/useGen2';
+import { supportsSessions, type Wire } from './utils/gen2';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { bleService } from './services/bleService';
 import { DashboardLayout } from './components/dashboard/DashboardLayout';
@@ -42,9 +45,10 @@ const App: React.FC = () => {
   const batchSavingTimerRef = useRef<number | null>(null);
   const isBatchSaving = batchSaveInfo.state === 'saving';
   const settingsActions = useSettingsActions(connection.addLog, connection.status);
+  const gen2 = useGen2(connection.status, connection.settings.version, connection.settings.deviceCanonicalId);
   const firmware = useFirmwareUpdate({
     assertIdle: () => {
-      if (connection.status === 'connecting' || commandPendingRef.current || pendingWriteRef.current !== null || settingsActions.isPending() ||
+      if (connection.status === 'connecting' || gen2.busy() || commandPendingRef.current || pendingWriteRef.current !== null || settingsActions.isPending() ||
           scan.isScanning || locate.isLocating || isBatchSaving || fileTransfer.isFileTransferring)
         throw new Error('Stop scanning or finding and finish saving, writing or transferring data before preparing firmware.');
     },
@@ -54,7 +58,7 @@ const App: React.FC = () => {
 
   const runOperation = async (action: () => Promise<void>) => {
     if (firmware.isActive()) return;
-    if (commandPendingRef.current || pendingWriteRef.current !== null || settingsActions.isPending() || connection.status !== 'connected') return;
+    if (gen2.busy() || commandPendingRef.current || pendingWriteRef.current !== null || settingsActions.isPending() || connection.status !== 'connected') return;
     commandPendingRef.current = true;
     setCommandPending(true);
     try { await action(); } finally {
@@ -129,15 +133,12 @@ const handleDataReceived = useCallback((data: any) => {
     // 1. Dữ liệu hệ thống (Pin, Info, Settings) luôn được cho phép xử lý
     connection.handleDataReceived(data);
 
-    // 2. GUARD BẢO VỆ INTERACTIVE/BATCH MODE: 
-    // Chỉ truyền gói live_tags xuống khi isScanning đang là true
-    if (data.cmd === 'live_tags') {
-      if (scan.isScanning) {
-        scan.handleDataReceived(data);
-      }
-    } else {
-      // Các gói khác (nếu có) mà scan hook cần xử lý
-      scan.handleDataReceived(data);
+    // A button notification and NH frames can arrive in one render cycle.
+    // The scan hook gates them with synchronous session refs.
+    if (gen2.receive(data)) return;
+    scan.handleDataReceived(data);
+    if ((data.cmd === 'X' || data.cmd === 'XB') && data.reason) {
+      connection.addLog(data.reason === 'max_epcs' ? 'Unique EPC goal reached' : 'Scan time limit reached', 'info');
     }
 
     // The locate hook guards the active session and target synchronously,
@@ -153,6 +154,9 @@ const handleDataReceived = useCallback((data: any) => {
         }
     }
 
+    if (data.cmd === 'GSSTAT' && data.mode === 'batch' && ['saving','stopping'].includes(data.state)) {
+      markBatchSaving(undefined, false);
+    }
     if (data.cmd === 'SAVE' && data.mode === 'batch') {
       const saveState = String(data.state ?? '').toLowerCase();
       const nextSaveInfo = {
@@ -172,7 +176,9 @@ const handleDataReceived = useCallback((data: any) => {
       }
     } else if (data.cmd === 'XB') {
       const state = String(data.state ?? data.status ?? data.val ?? '').toLowerCase();
-      if (state.includes('saving') || state.includes('busy')) {
+      if (data.status === 'ok' && supportsSessions(connection.settings.version)) {
+        markBatchSaving({ progress: 0, written: 0, total: data.count ?? 0 }, false);
+      } else if (state.includes('saving') || state.includes('busy')) {
         markBatchSaving();
       } else if (
         data.status === 'ok' ||
@@ -215,7 +221,7 @@ const handleDataReceived = useCallback((data: any) => {
         connection.addLog(`Bluetooth name read failed: ${data.msg ?? data.code ?? 'unknown_error'}`, 'error');
       }
     }
-  }, [connection, scan, locate, markBatchSaving, clearBatchSaving, finishWrite, settingsActions.handleDataReceived]);
+  }, [connection, scan, locate, markBatchSaving, clearBatchSaving, finishWrite, settingsActions.handleDataReceived, gen2.receive]);
 
   useEffect(() => {
     if (fileTransfer.transferStatus === 'saving') {
@@ -248,6 +254,7 @@ const handleDataReceived = useCallback((data: any) => {
   useEffect(() => {
     const connectionMode = isBatchSaving
       ? 'batchSaving'
+      : gen2.stage === 'scanning' ? 'interactive'
       : scan.activeScanType === 'batch'
         ? 'batch'
         : scan.activeScanType === 'interactive'
@@ -257,7 +264,7 @@ const handleDataReceived = useCallback((data: any) => {
             : 'idle';
 
     connection.setInventoryActive(connection.status === 'connected' && connectionMode !== 'idle', connectionMode);
-  }, [connection.setInventoryActive, connection.status, isBatchSaving, locate.isLocating, scan.activeScanType]);
+  }, [connection.setInventoryActive, connection.status, isBatchSaving, locate.isLocating, scan.activeScanType, gen2.stage]);
 
   // --- Handlers ---
 
@@ -316,41 +323,28 @@ const handleDataReceived = useCallback((data: any) => {
 
   const handleSettingsAction = useCallback((request: SettingsRequest) => {
     if (firmware.isActive()) return;
-    if (commandPendingRef.current || pendingWriteRef.current !== null || scan.isScanning || locate.isLocating || isBatchSaving || fileTransfer.isFileTransferring) return;
+    if (gen2.busy() || commandPendingRef.current || pendingWriteRef.current !== null || scan.isScanning || locate.isLocating || isBatchSaving || fileTransfer.isFileTransferring) return;
     return settingsActions.run(request);
   }, [scan.isScanning, locate.isLocating, isBatchSaving, fileTransfer.isFileTransferring, settingsActions.run]);
 
-  const handleApplyPreset = async (mode: 'standard' | 'quick' | 'deep') => {
-    if (firmware.isActive()) return;
+  const handleApplyPreset = (mode: Preset) => runOperation(async () => {
+    const preset = presets.find(p => p.mode === mode)!;
     try {
-      if (mode === 'standard') {
-        // Profile 53, Q=4, Session=1, TagFocus=Enable
-        await bleService.setBaseband(53, 4, 1);
-        await bleService.setTagFocus(true);
-        connection.addLog('Applied Standard Mode', 'info');
-      } else if (mode === 'quick') {
-        // Profile 11, Q=2, Session=0, TagFocus=Disable
-        await bleService.setBaseband(11, 2, 0);
-        await bleService.setTagFocus(false);
-        connection.addLog('Applied Quick Scan Mode', 'info');
-      } else if (mode === 'deep') {
-        // Profile 13, Q=4, Session=1
-        await bleService.setBaseband(13, 4, 1);
-        await bleService.setTagFocus(true);
-        connection.addLog('Applied Deep Scan Mode', 'info');
-      }
+      await bleService.setBaseband(preset.id, preset.q, preset.session);
+      await bleService.setTagFocus(preset.focus);
       await bleService.getProfile();
       await bleService.getQSession();
       await bleService.getTagFocus();
+      connection.addLog('Applied ' + preset.label + ' Mode', 'info');
     } catch (e: any) {
-      connection.addLog(`Failed to apply preset: ${e.message}`, 'error');
+      connection.addLog('Failed to apply preset: ' + e.message, 'error');
       throw e;
     }
-  };
+  });
 
   const writeTag = async (action: () => Promise<void>) => {
     if (firmware.isActive()) return;
-    if (pendingWriteRef.current !== null || commandPendingRef.current || settingsActions.isPending() || connection.status !== 'connected' || scan.isScanning || locate.isLocating || isBatchSaving || fileTransfer.isFileTransferring) return;
+    if (gen2.busy() || pendingWriteRef.current !== null || commandPendingRef.current || settingsActions.isPending() || connection.status !== 'connected' || scan.isScanning || locate.isLocating || isBatchSaving || fileTransfer.isFileTransferring) return;
     const attempt = ++writeAttemptRef.current;
     pendingWriteRef.current = attempt;
     setWriteStatus('pending');
@@ -413,7 +407,8 @@ const handleDataReceived = useCallback((data: any) => {
       scanStats={scan.stats}
       scanExclusions={scan.exclusions}
       logs={connection.logs}
-      commandPending={commandPending}
+      commandPending={commandPending || gen2.stage !== 'idle'}
+      gen2={gen2}
       settingsActivity={settingsActions.activity}
       onSettingsAction={handleSettingsAction}
       
@@ -433,12 +428,12 @@ const handleDataReceived = useCallback((data: any) => {
       staleRemoveMs={scan.staleRemoveMs}
       onChangeRemoveStaleTags={scan.setRemoveStaleTags}
       onChangeStaleRemoveMs={scan.setStaleRemoveMs}
-      onStartScan={() => runOperation(scan.startScan)}
+      onStartScan={(options?: Wire) => runOperation(() => scan.startScan(options))}
       onStopScan={() => runOperation(async () => {
         await scan.stopScan();
         locate.resetLocateState();
       })}
-      onStartBatch={() => runOperation(scan.startBatch)}
+      onStartBatch={(options?: Wire) => runOperation(() => scan.startBatch(options))}
       onStopBatch={() => runOperation(async () => {
         markBatchSaving();
         await scan.stopScan();

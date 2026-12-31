@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="NHR-10 Controller project summary and developer reference: BLE commands, RFID data formats, firmware updates, and deployment.">
+  <meta name="color-scheme" content="light">
+  <title>NHR-10 · Project &amp; API Reference</title>
+  <style>
+    :root { --ink:#172b3a; --muted:#506578; --line:#dce4e9; --paper:#fff; --bg:#f4f7f9; --accent:#006c70; --soft:#e6f4f1; --orange:#ba5528; --nav:246px; }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; scroll-padding-top:28px; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+    a { color:var(--accent); text-underline-offset:3px; }
+    a:hover { text-decoration-thickness:2px; }
+    button,input,select { font:inherit; }
+    button { cursor:pointer; }
+    button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible { outline:3px solid #c16a31; outline-offset:3px; }
+    .skip { position:fixed; left:16px; top:-90px; background:white; padding:10px 18px; z-index:20; }
+    .skip:focus { top:12px; }
+    .sidebar { position:fixed; inset:0 auto 0 0; width:var(--nav); padding:32px 22px 22px; background:var(--paper); border-right:1px solid var(--line); overflow:auto; }
+    .brand { display:flex; align-items:center; gap:11px; font-size:16px; font-weight:750; letter-spacing:-.4px; }
+    .mark { display:grid; place-items:center; width:36px; height:36px; background:var(--accent); color:white; border-radius:9px; font:700 17px/1 monospace; }
+    .edition { margin:12px 0 32px; font-size:12px; color:var(--muted); }
+    .nav-label,.eyebrow { font-size:11px; font-weight:750; letter-spacing:1.8px; text-transform:uppercase; }
+    .nav-label { color:var(--muted); margin:22px 10px 9px; }
+    nav a { display:flex; gap:12px; padding:9px 10px; border-radius:6px; text-decoration:none; color:var(--muted); font-size:13px; }
+    nav a:hover,nav a[aria-current="location"] { color:var(--accent); background:var(--soft); }
+    nav .num { color:#647b8c; font:11px/22px ui-monospace,monospace; }
+    .nav-footer { border-top:1px solid var(--line); padding-top:19px; margin-top:26px; font-size:12px; color:var(--muted); }
+    .nav-footer a { display:block; margin:8px 0; }
+    main { margin-left:var(--nav); max-width:1450px; padding:42px 60px 30px; }
+    .topline { display:flex; justify-content:space-between; align-items:center; gap:15px; margin-bottom:30px; }
+    .breadcrumb { font-size:12px; color:var(--muted); }
+    .actions { display:flex; gap:8px; flex-wrap:wrap; }
+    .button { display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:6px; background:white; color:var(--ink); text-decoration:none; font-size:12px; padding:8px 13px; }
+    .button.primary { color:white; background:var(--accent); border-color:var(--accent); }
+    .hero { background:var(--paper); border:1px solid var(--line); border-top:4px solid var(--accent); border-radius:9px; padding:36px 38px 30px; }
+    .eyebrow { color:var(--accent); margin:0 0 12px; }
+    h1 { font-size:clamp(30px,4vw,46px); line-height:1.15; font-weight:750; letter-spacing:-1.8px; margin:0 0 17px; }
+    h1 span { display:block; color:var(--muted); font-weight:450; }
+    .lead { max-width:750px; color:var(--muted); font-size:16px; margin:0; }
+    .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:24px; }
+    .chip { border:1px solid var(--line); border-radius:5px; padding:4px 9px; font-size:11px; background:#f8fafb; }
+    .stats { display:grid; grid-template-columns:repeat(3,1fr); margin-top:30px; border-top:1px solid var(--line); padding-top:23px; gap:18px; }
+    .stats strong { display:block; font-size:18px; letter-spacing:-.5px; }
+    .stats span { display:block; font-size:12px; color:var(--muted); }
+    section { margin-top:48px; min-width:0; }
+    .section-title { display:flex; gap:13px; align-items:baseline; margin-bottom:18px; }
+    .section-number { font:12px ui-monospace,monospace; color:var(--accent); }
+    h2 { font-size:25px; letter-spacing:-.7px; line-height:1.3; margin:0; }
+    h3 { font-size:17px; line-height:1.4; margin:25px 0 10px; letter-spacing:-.2px; }
+    p { margin:12px 0; }
+    .intro { color:var(--muted); margin-top:-3px; }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px; }
+    .card { border:1px solid var(--line); border-radius:8px; background:white; padding:22px; }
+    .card h3 { margin:0 0 8px; }
+    .card p { margin:0; color:var(--muted); font-size:14px; }
+    .card .label { color:var(--accent); font-size:11px; text-transform:uppercase; font-weight:750; letter-spacing:1px; display:block; margin-bottom:10px; }
+    .note { padding:16px 20px; border-left:3px solid var(--accent); border-radius:0 6px 6px 0; background:var(--soft); font-size:13px; margin:20px 0; }
+    .note.caution { border-color:var(--orange); background:#fff1e7; }
+    .note strong { color:var(--ink); }
+    .flow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:20px 0; }
+    .flow div { position:relative; border:1px solid var(--line); border-radius:7px; background:white; padding:17px 16px; }
+    .flow div:not(:last-child)::after { content:'→'; position:absolute; right:-12px; top:32px; z-index:1; color:var(--accent); background:var(--bg); }
+    .flow b { display:block; font-size:13px; }
+    .flow small { color:var(--muted); font-size:12px; }
+    .table-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:8px; background:white; margin:16px 0; }
+    table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; }
+    th { padding:12px 15px; background:#edf2f5; color:#445b6d; font-size:11px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; }
+    td { padding:13px 15px; vertical-align:top; border-top:1px solid var(--line); }
+    td p { margin:6px 0 0; }
+    td:first-child { font-weight:600; }
+    code { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:.9em; background:#eaf0f3; padding:2px 4px; border-radius:3px; overflow-wrap:anywhere; }
+    td code { font-size:12px; }
+    pre { margin:0; overflow:auto; white-space:pre; padding:21px; color:#e8f0f5; background:#152b38; font:12px/1.8 ui-monospace,SFMono-Regular,Consolas,monospace; tab-size:2; }
+    pre code { color:inherit; padding:0; background:none; font:inherit; overflow-wrap:normal; }
+    .code-block { border-radius:7px; overflow:hidden; margin:16px 0; min-width:0; }
+    .code-head { background:#203b4a; color:#b7ccd7; display:flex; justify-content:space-between; align-items:center; padding:9px 14px; font:11px ui-monospace,monospace; }
+    .copy { color:#d5e8ed; border:1px solid #617b89; background:none; border-radius:4px; font:11px system-ui,sans-serif; padding:3px 9px; }
+    .toolbar { display:flex; gap:12px; align-items:end; flex-wrap:wrap; background:white; border:1px solid var(--line); border-radius:8px; padding:16px; margin-top:20px; }
+    .toolbar label { display:block; font-size:11px; color:var(--muted); font-weight:700; margin-bottom:5px; }
+    .search-field { flex:1; min-width:180px; }
+    input,select { width:100%; border:1px solid #b9cbd4; border-radius:5px; background:white; color:var(--ink); padding:9px 11px; font-size:13px; }
+    .filter-field { min-width:155px; }
+    .result-count { font-size:12px; color:var(--muted); margin:12px 0; }
+    .command-table { min-width:720px; table-layout:fixed; }
+    .command-table th:nth-child(1) { width:15%; }
+    .command-table th:nth-child(2) { width:37%; }
+    .command-table th:nth-child(3) { width:48%; }
+    .command-table td code.payload { display:block; white-space:pre-wrap; overflow-wrap:anywhere; padding:7px; font-size:11px; font-weight:400; }
+    .tag { display:inline-block; font-size:10px; font-weight:650; border-radius:4px; padding:2px 6px; margin-top:6px; color:#245c59; background:#e3f1ed; }
+    .tag.limited { color:#804317; background:#fff0df; }
+    .tag.event { color:#5b4c84; background:#eee9f7; }
+    details { background:white; border:1px solid var(--line); border-radius:7px; margin:12px 0; padding:0 20px; }
+    summary { cursor:pointer; font-weight:650; padding:16px 0; font-size:14px; }
+    details > div { padding-bottom:10px; }
+    ul,ol { padding-left:23px; }
+    li { padding-left:3px; margin:7px 0; }
+    .source { color:var(--muted); font-size:11px; margin-top:16px; }
+    .small { font-size:12px; color:var(--muted); }
+    .empty { padding:25px; text-align:center; color:var(--muted); background:white; border:1px dashed var(--line); }
+    [hidden] { display:none !important; }
+    footer { border-top:1px solid var(--line); margin-top:40px; padding-top:20px; color:var(--muted); font-size:11px; }
+    .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    @media (min-width:1600px) { main { margin-right:auto; } }
+    @media (max-width:1120px) { :root { --nav:218px; } main { padding:32px; } .hero { padding:29px; } .flow { grid-template-columns:repeat(2,minmax(0,1fr)); } .flow div:nth-child(2)::after { content:none; } }
+    @media (max-width:760px) { .sidebar { position:static; width:auto; padding:20px; border-right:0; border-bottom:1px solid var(--line); } .edition { margin:6px 0 14px; } .nav-label,.nav-footer { display:none; } nav { display:flex; gap:4px; overflow:auto; } nav a { flex:0 0 auto; font-size:12px; padding:6px 10px; } nav .num { display:none; } main { margin:0; padding:23px 18px; } .topline { align-items:start; margin-bottom:20px; } .hero { padding:24px; } h1 { letter-spacing:-1px; } .grid { grid-template-columns:1fr; } .stats { gap:12px; } .stats strong { font-size:15px; } .stats span { font-size:11px; } section { margin-top:37px; } h2 { font-size:22px; } }
+    @media (max-width:400px) { .hero { padding:20px; } .topline { flex-direction:column; } .stats { grid-template-columns:1fr; } .flow { grid-template-columns:1fr; } .flow div::after { display:none; } }
+    @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+    @media print { @page { margin:15mm; } body { background:white; font-size:10pt; } .sidebar,.topline,.toolbar,.copy,.skip,.no-print { display:none !important; } main { margin:0; padding:0; max-width:none; } .hero { padding:20px; } h1 { font-size:29pt; } h2 { font-size:18pt; } section { margin-top:28px; } .grid { display:block; } .card { margin:10px 0; } .flow { grid-template-columns:repeat(4,1fr); } .card,.note,.flow,.code-block { break-inside:avoid; } h2,h3,summary { break-after:avoid; } tr { break-inside:avoid; } .table-wrap { overflow:visible; } table,.command-table { table-layout:auto; min-width:0; font-size:9pt; } td,th { padding:8px; } td code { font-size:8pt; } pre { white-space:pre-wrap; overflow-wrap:anywhere; color:#172b3a; background:#f0f4f6; font-size:8pt; } .code-head { color:#172b3a; background:#e2ebef; } .command-table tr[hidden] { display:table-row !important; } a { color:inherit; } .result-count,.empty { display:none; } }
+  </style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<aside class="sidebar" aria-label="Reference navigation">
+  <div class="brand"><span class="mark" aria-hidden="true">N</span> NEXTWAVES</div>
+  <p class="edition">NHR-10 / Engineering reference</p>
+  <p class="nav-label">Project &amp; protocol</p>
+  <nav aria-label="Contents">
+    <a href="#overview"><span class="num">01</span> Project overview</a>
+    <a href="#architecture"><span class="num">02</span> Architecture</a>
+    <a href="#connection"><span class="num">03</span> Connection &amp; GATT</a>
+    <a href="#commands"><span class="num">04</span> Command reference</a>
+    <a href="#data"><span class="num">05</span> Data &amp; file formats</a>
+    <a href="#sdk"><span class="num">06</span> TypeScript interfaces</a>
+    <a href="#firmware"><span class="num">07</span> Firmware updates</a>
+    <a href="#release"><span class="num">08</span> Release HTTP contract</a>
+    <a href="#development"><span class="num">09</span> Build &amp; deployment</a>
+    <a href="#sources"><span class="num">10</span> Sources &amp; boundaries</a>
+  </nav>
+  <div class="nav-footer">Standalone HTML · Offline readable
+    <a href="https://github.com/mickeykhuongtran/NHR10" target="_blank" rel="noopener noreferrer">GitHub repository ↗</a>
+    <a href="https://nhr10-app-demo.vercel.app/" target="_blank" rel="noopener noreferrer">Open live controller ↗</a>
+  </div>
+</aside>
+<main id="main">
+  <div class="topline"><span class="breadcrumb">Documentation / NHR-10 Controller</span><div class="actions"><button class="button" id="print-button" type="button" hidden>Print / Save PDF</button><a class="button primary" href="#commands">Browse commands ↓</a></div></div>
+  <header class="hero">
+    <div class="note"><strong>Integration reference:</strong> <a href="integration-manual/index.html">Open the NHR10-C API/SDK guide</a> for connection setup, API calls, payloads and device replies. Served at <code>/integration-manual</code>.</div>
+    <p class="eyebrow">Project summary + API reference</p>
+    <h1>NHR-10 Controller<span>From browser to reader.</span></h1>
+    <p class="lead">A React web controller for Nextwaves handheld UHF RFID readers. Connect through Bluetooth, inventory and locate tags, write tag memory, retrieve saved EPCs, configure the reader, and update NHR10-C firmware over BLE or USB.</p>
+    <div class="chips"><span class="chip">React 19 · TypeScript</span><span class="chip">Vite 6 · Tailwind CSS 3</span><span class="chip">Web Bluetooth</span><span class="chip">WebUSB OTA</span><span class="chip">Vercel hosting</span></div>
+    <div class="stats"><div><strong>Browser → device</strong><span>RFID commands use BLE GATT</span></div><div><strong>NHR10-C / REV-C</strong><span>Protocol-v1 firmware updates</span></div><div><strong>02 Oct 2026</strong><span>Local workspace reference</span></div></div>
+  </header>
+
+  <section id="overview" aria-labelledby="overview-title">
+    <div class="section-title"><span class="section-number">01</span><h2 id="overview-title">Project overview</h2></div>
+    <p class="intro">The browser runs the controller logic; the reader performs RF operations. The repository supplies the web application and device-protocol clients. It does not implement a REST server for scanning or an approved-release backend.</p>
+    <div class="grid">
+      <article class="card"><span class="label">Inventory</span><h3>Scan tags &amp; save batches</h3><p>Live EPC aggregation, counts, RSSI, read-rate statistics, stale-tag handling and exclusions. Batch mode records on the reader; Saved data retrieves and exports EPC history as CSV, TXT or JSON.</p></article>
+      <article class="card"><span class="label">Tag operations</span><h3>Find &amp; write</h3><p>Locate one EPC with signal feedback and lost-target detection. Review and confirm quick EPC writes or select an observed EPC for advanced memory writes.</p></article>
+      <article class="card"><span class="label">Reader management</span><h3>Settings &amp; diagnostics</h3><p>Read and verify power, link profile, Gen2 Q/session, query parameters, Tag Focus, region and Bluetooth name. Inspect firmware, battery, temperature and TX/RX logs; export a service report.</p></article>
+      <article class="card"><span class="label">Maintenance</span><h3>Upgrade firmware</h3><p>Validate a .nhrota package, review compatibility and identity, transfer by Bluetooth or WebUSB, then verify the exact running version after reboot. Approved releases need an external endpoint.</p></article>
+    </div>
+    <div class="note"><strong>API scope.</strong> JSON requests below are UTF-8 messages written to a BLE characteristic. They are not HTTP routes such as <code>/api/scan</code>. The optional HTTP interface only supplies firmware releases; <code>/api.html</code> is this documentation page.</div>
+    <p class="source">Source: App.tsx · components/dashboard/ · hooks/ · services/</p>
+  </section>
+
+  <section id="architecture" aria-labelledby="architecture-title">
+    <div class="section-title"><span class="section-number">02</span><h2 id="architecture-title">Architecture &amp; operation ownership</h2></div>
+    <div class="flow" aria-label="Command path: dashboard, application and hooks, transport, reader"><div><b>Dashboard</b><small>User actions and review</small></div><div><b>App + hooks</b><small>State, guards and routing</small></div><div><b>BLE / USB services</b><small>Queue, framing and parsing</small></div><div><b>NHR-10 reader</b><small>RF, storage and firmware</small></div></div>
+    <p>Notifications return through the transport into <code>App.tsx</code>, which routes them to connection, scan, locate, write and batch-save handlers. OTA has a separate coordinator that pauses controller traffic while it owns the connection.</p>
+    <div class="table-wrap"><table><caption class="sr-only">Module responsibilities</caption><thead><tr><th>Layer</th><th>Files</th><th>Responsibility</th></tr></thead><tbody>
+      <tr><td>Application</td><td><code>App.tsx</code>, <code>components/dashboard/</code></td><td>Navigation, user actions, callback routing and conflicting-operation guards.</td></tr>
+      <tr><td>RFID state</td><td><code>useRFIDConnection</code>, <code>useScanLogic</code>, <code>useLocateLogic</code></td><td>Identity, initial synchronization, telemetry, inventory and target tracking.</td></tr>
+      <tr><td>Transactions &amp; files</td><td><code>useSettingsActions</code>, <code>useFileTransfer</code></td><td>ACK/read-back settings verification; busy retries and batch-file decoding.</td></tr>
+      <tr><td>BLE transport</td><td><code>services/bleService.ts</code></td><td>Singleton connection, GATT discovery, serialized commands, notification parsing and reconnect.</td></tr>
+      <tr><td>OTA</td><td><code>useFirmwareUpdate</code>, <code>firmwareUpdateService</code>, <code>ota*</code></td><td>Package/release validation, exclusive ownership, NU/NS/NX frames and post-boot checks.</td></tr>
+      <tr><td>Shared models</td><td><code>types.ts</code>, <code>utils/</code></td><td>Tags, settings, telemetry, device-name validation, settings parsing and NHRB CRC validation.</td></tr>
+    </tbody></table></div>
+    <h3>One RF operation at a time</h3>
+    <p>Controller inventory modes are <code>idle</code>, <code>interactive</code>, <code>batch</code>, <code>batchSaving</code> and <code>locate</code>. Tag writes, settings transactions, file transfer and firmware updating impose additional busy guards. Accept live tags only in interactive mode and locate replies only for the current target/session.</p>
+    <p>Settings follow <strong>SET → ACK → GET → compare</strong>. ATT write completion confirms delivery, not the requested RF setting. A missing SET ACK after 1.5 seconds permits read-back verification; explicit rejection does not. Read-back has a 5-second limit.</p>
+    <p class="source">Source: App.tsx · hooks/useSettingsActions.ts · hooks/useRFIDConnection.ts · services/firmwareUpdateService.ts</p>
+  </section>
+
+  <section id="connection" aria-labelledby="connection-title">
+    <div class="section-title"><span class="section-number">03</span><h2 id="connection-title">Connection &amp; GATT map</h2></div>
+    <p class="intro">Use a runtime exposing <code>navigator.bluetooth</code>, serve the controller through HTTPS or localhost, and start the device picker from a user action. USB firmware updates additionally require <code>navigator.usb</code>.</p>
+    <div class="table-wrap"><table><caption class="sr-only">RFID Bluetooth service and characteristics</caption><thead><tr><th>Endpoint</th><th>UUID</th><th>Use</th></tr></thead><tbody>
+      <tr><td>RFID service</td><td><code>000000ff-0000-1000-8000-00805f9b34fb</code></td><td>Primary custom service, 0x00FF.</td></tr>
+      <tr><td>FF01</td><td><code>0000ff01-0000-1000-8000-00805f9b34fb</code></td><td>Write JSON commands; receive JSON and binary live-tag notifications.</td></tr>
+      <tr><td>FF02</td><td><code>0000ff02-0000-1000-8000-00805f9b34fb</code></td><td>Write literal UTF-8 <code>send_file</code>.</td></tr>
+      <tr><td>FF03</td><td><code>0000ff03-0000-1000-8000-00805f9b34fb</code></td><td>Subscribe to framed batch-file data and busy/error replies.</td></tr>
+    </tbody></table></div>
+    <ol>
+      <li><strong>Select.</strong> Discovery accepts the RFID service and name prefixes <code>NHR10-</code>, <code>NHR-10</code> or <code>Nextwaves</code>. The picker grants access to both RFID and OTA services; fallback discovery still includes optional services.</li>
+      <li><strong>Discover.</strong> Connect GATT, obtain the RFID characteristics, subscribe to FF01 and request <code>DI</code>.</li>
+      <li><strong>Identify.</strong> Validate <code>NHR10-</code> followed by 12 hexadecimal MAC digits; verify the six-digit display suffix when present. Explicit legacy names can use compatibility mode without a canonical ID. OTA requires canonical identity.</li>
+      <li><strong>Synchronize.</strong> Read the configured name, module information, battery, temperature and RF settings in sequence. Controls and telemetry polling become ready after the synchronization completes.</li>
+      <li><strong>Recover.</strong> Unexpected link loss uses five reconnect delays: 0.5, 1, 2, 4 and 8 seconds. Rediscover, verify identity and synchronize again. User disconnect and device-initiated unpair suppress automatic reconnect.</li>
+    </ol>
+    <div class="grid">
+      <div class="card"><h3>Timing and correlation</h3><p>FF01 writes are serialized with an 85 ms minimum gap. A response-aware GET helper waits up to 3 seconds for its matching command reply. Because FF01 has no request ID, an ambiguous GET timeout retires the session. Do not parallelize commands when porting.</p></div>
+      <div class="card"><h3>Identity and telemetry</h3><p>The business identity is the verified DI ID, independent of the advertising name or browser device ID. <code>DI.fw</code> is ESP application firmware; <code>GRI.ver</code> is UHF module firmware. Battery polls use 5 seconds normally and 10 seconds in batch mode.</p></div>
+    </div>
+    <p class="source">Source: services/bleService.ts · hooks/useRFIDConnection.ts · utils/deviceIdentity.ts</p>
+  </section>
+
+  <section id="commands" aria-labelledby="commands-title">
+    <div class="section-title"><span class="section-number">04</span><h2 id="commands-title">BLE command reference</h2></div>
+    <p class="intro">Request examples are illustrative payloads, not automatic actions or recommended RF settings. All rows use FF01 except the file request. “Limited” identifies unsupported or unconfirmed behavior in the documented firmware contract.</p>
+    <div class="toolbar" id="command-controls" hidden><div class="search-field"><label for="command-search">Find a command, field or behavior</label><input id="command-search" type="search" placeholder="Try GP, battery, unsupported, write…" autocomplete="off"></div><div class="filter-field"><label for="command-group">Category</label><select id="command-group"><option value="all">All categories</option><option value="identity">Identity &amp; telemetry</option><option value="inventory">Inventory &amp; locate</option><option value="settings">RF &amp; settings</option><option value="write">Tag writes</option><option value="system">System &amp; file</option></select></div><button class="button" id="clear-search" type="button">Reset</button></div>
+    <p class="result-count" id="command-count" aria-live="polite">All command entries are shown below.</p>
+    <div class="table-wrap"><table class="command-table" id="command-table"><caption class="sr-only">Searchable BLE requests, device events and response contracts</caption><thead><tr><th>Command</th><th>Example request / event</th><th>Response &amp; semantics</th></tr></thead><tbody>
+      <tr data-group="identity"><td><code>DI</code><br><span class="tag">Read</span></td><td><code class="payload">{"cmd":"DI"}</code></td><td>Device identity. Fields consumed: <code>id</code>, <code>display_id</code>, <code>val</code> (model <code>NHR-10</code>), <code>fw</code>, <code>hw</code>. Identity validation is part of connection establishment.</td></tr>
+      <tr data-group="identity"><td><code>GDN</code><br><span class="tag">Read</span></td><td><code class="payload">{"cmd":"GDN"}</code></td><td><code>{"cmd":"GDN","val":"HANDHELD A"}</code>. Exact configured GAP/advertising name.</td></tr>
+      <tr data-group="identity"><td><code>SDN</code><br><span class="tag">Write</span></td><td><code class="payload">{"cmd":"SDN","val":"HANDHELD A"}</code></td><td>Expect <code>SDN</code> with <code>status:"ok"</code>; verify with GDN. Name is 1–14 UTF-8 bytes, with no malformed Unicode or C0/C1 controls. Persistent name changes do not change the canonical ID.</td></tr>
+      <tr data-group="identity"><td><code>GRI</code><br><span class="tag">Read</span></td><td><code class="payload">{"cmd":"GRI"}</code></td><td>UHF module information; <code>ver</code> is module firmware, separate from the OTA application version.</td></tr>
+      <tr data-group="identity"><td><code>GB</code><br><span class="tag">Read</span></td><td><code class="payload">{"cmd":"GB"}</code></td><td>Battery/protection/charger telemetry. <code>voltage</code> is FETOUT mV; optional <code>battery_mv</code>, <code>level</code>, <code>full</code>, <code>src</code>, <code>valid</code> and charger fields. See <a href="#battery-data">battery semantics</a>.</td></tr>
+      <tr data-group="identity"><td><code>GT</code><br><span class="tag">Read</span></td><td><code class="payload">{"cmd":"GT"}</code></td><td>Temperature reading. OTA preparation uses a final acknowledged GT as an idle-state check on an existing BLE connection; firmware can reject it when RF work is busy.</td></tr>
+      <tr data-group="inventory"><td><code>S</code><br><span class="tag">Action</span></td><td><code class="payload">{"cmd":"S"}</code></td><td>Start interactive inventory; accept subsequent <code>live_tags</code> data. The app clears its prior displayed inventory when starting.</td></tr>
+      <tr data-group="inventory"><td><code>X</code><br><span class="tag">Action</span></td><td><code class="payload">{"cmd":"X"}</code></td><td>Stop interactive scanning or locating. Stop live-tag delivery locally and reject late packets. The scan hook uses a repeated stop burst.</td></tr>
+      <tr data-group="inventory"><td><code>SB</code><br><span class="tag">Action</span></td><td><code class="payload">{"cmd":"SB"}</code></td><td>Start batch inventory saved on the reader; suspend browser live-tag delivery.</td></tr>
+      <tr data-group="inventory"><td><code>XB</code><br><span class="tag">Action</span></td><td><code class="payload">{"cmd":"XB"}</code></td><td>Stop batch and save. Follow XB/SAVE progress; do not request the file while saving or busy.</td></tr>
+      <tr data-group="inventory"><td><code>F</code><br><span class="tag">Action</span></td><td><code class="payload">{"cmd":"F","val":"E20000112233445566778899"}</code></td><td>Locate the selected EPC. Reply uses <code>cmd:"F"</code>, <code>epc</code>, <code>rssi</code>. <code>-100</code> means target lost; a 2.5-second client watchdog clears stale readings. Positive signal values are reader units, not dBm.</td></tr>
+      <tr data-group="inventory"><td><code>live_tags</code><br><span class="tag event">RX event</span></td><td><code class="payload">{"cmd":"live_tags","seq":42,"d":[["E20000112233445566778899",-52,2,17]]}</code></td><td>Illustrative normalized event: tuple = EPC, RSSI, count delta, cumulative count. May arrive as JSON or an NH binary frame. The transport batches UI delivery at 100 ms intervals.</td></tr>
+      <tr data-group="settings"><td><code>GP / SP</code><br><span class="tag">Read / write</span></td><td><code class="payload">{"cmd":"GP"}
+{"cmd":"SP","val":20}</code></td><td>RF power in dBm. Read <code>GP.val</code>; acknowledge SP then read back GP. Parser accepts integer 0–33; the actual supported output range belongs to the connected hardware/firmware.</td></tr>
+      <tr data-group="settings"><td><code>GLP / SLP</code><br><span class="tag">Read / write</span></td><td><code class="payload">{"cmd":"GLP"}
+{"cmd":"SLP","val":13}</code></td><td>RF link-profile index. Read <code>GLP.val</code>; SET saves to module flash in the documented contract. Client accepts legacy GLP replies for SLP.</td></tr>
+      <tr data-group="settings"><td><code>GQS / SQS</code><br><span class="tag">Read / write</span></td><td><code class="payload">{"cmd":"GQS"}
+{"cmd":"SQS","val":"4,1"}</code></td><td>Gen2 Q and session. Reply fields <code>q</code>, <code>session</code>; client validates Q 0–15 and session 0–3. Setter uses a comma-separated string and persists to module flash.</td></tr>
+      <tr data-group="settings"><td><code>GQP / SQP</code><br><span class="tag">Read / write</span></td><td><code class="payload">{"cmd":"GQP"}
+{"cmd":"SQP","val":"50,150,0"}</code></td><td>String order: interval in ms, raw dwell, append. Reply uses <code>interval</code>, <code>dwell</code>, <code>times</code> (or append). Parser ranges: 0–2550, 0–255, 0–255. Service comments describe dwell units as 100 ms; 150 represents 15 s. Setter persists.</td></tr>
+      <tr data-group="settings"><td><code>SRP</code><br><span class="tag">Write</span></td><td><code class="payload">{"cmd":"SRP","val":"13,4,1,0"}</code></td><td>Combined baseband helper: profile, Q, session, target. Used by scan presets. Read GLP/GQS afterwards; persistence details are not established by the current settings-contract table.</td></tr>
+      <tr data-group="settings"><td><code>GTF / TF</code><br><span class="tag">Read / write</span></td><td><code class="payload">{"cmd":"GTF"}
+{"cmd":"TF","val":1}</code></td><td>Tag Focus read/runtime update. <code>GTF.val</code> is 0 or 1. A status-only TF ACK does not mean OFF; verify with GTF. TF is temporary.</td></tr>
+      <tr data-group="settings"><td><code>STF</code><br><span class="tag">Write</span></td><td><code class="payload">{"cmd":"STF","val":1}</code></td><td>Persist Tag Focus. Distinct from the temporary TF action.</td></tr>
+      <tr data-group="settings"><td><code>GF / SF</code><br><span class="tag limited">Limited</span></td><td><code class="payload">{"cmd":"GF"}
+{"cmd":"SF","val":"US","save":true}</code></td><td>GF reads the module region. Current firmware-contract notes support persistent US, ETSI and KOR presets. VN, JP and custom plans return <code>unsupported_region</code>; <code>save:false</code> returns <code>unsupported_persistence</code>.</td></tr>
+      <tr data-group="settings"><td><code>SF custom</code><br><span class="tag limited">Unsupported</span></td><td><code class="payload">{"cmd":"SF","mode":"custom","start_khz":920000,"count":8,"space_125khz":2,"save":true}</code></td><td>Client can encode a custom plan. Spacing field uses 125 kHz units. The documented firmware rejects this form; UI fields and helper availability do not establish device support.</td></tr>
+      <tr data-group="settings"><td><code>BZ</code><br><span class="tag limited">Client handler</span></td><td><code class="payload">{"cmd":"BZ","val":"on"}</code></td><td>App handler emits <code>on</code>/<code>off</code> for buzzer. Firmware ACK and persistence are not specified by the settings contract; validate on the target firmware.</td></tr>
+      <tr data-group="settings"><td><code>TID / STID</code><br><span class="tag limited">Client handlers</span></td><td><code class="payload">{"cmd":"TID","val":1}
+{"cmd":"STID","val":1}</code></td><td>App handlers emit Fast TID runtime/save requests using 0 or 1. Support and persistence need firmware confirmation; these handlers do not establish current UI availability.</td></tr>
+      <tr data-group="write"><td><code>WE</code><br><span class="tag">Tag write</span></td><td><code class="payload">{"cmd":"WE","epc":"E20000112233445566778899","new":"E200001122334455667788AA","pwd":"00000000"}</code></td><td>Write a new EPC to the selected EPC. Success requires a WE device reply; missing write response times out after 10 s. Quick write sends an empty <code>epc</code> selector. Isolate the intended tag; there is no guaranteed single-tag count check.</td></tr>
+      <tr data-group="write"><td><code>WD</code><br><span class="tag">Tag write</span></td><td><code class="payload">{"cmd":"WD","epc":"E20000112233445566778899","mem":3,"ptr":0,"data":"AABBCCDD","pwd":"00000000"}</code></td><td>Memory-bank write: bank 0 reserved, 1 EPC, 2 TID, 3 user; pointer is in words. UI requires hexadecimal data in groups of four characters and an 8-hex password (default all zeros). Bank writability depends on the tag. The UI uses WE for EPC bank writes.</td></tr>
+      <tr data-group="system"><td><code>POPUP</code><br><span class="tag">Action</span></td><td><code class="payload">{"cmd":"POPUP","content":"Reader test","time":2000,"beep":true}</code></td><td>Display/buzzer test. Helper truncates content to 15 JavaScript string code units. The Diagnostics UI expresses <code>time</code> in milliseconds and accepts 100–10,000; the service forwards it unchanged.</td></tr>
+      <tr data-group="system"><td><code>SAVE</code><br><span class="tag limited">Unsupported SET</span></td><td><code class="payload">{"cmd":"SAVE"}</code></td><td>General configuration-save request exists in the client, but documented firmware returns <code>status:"err", code:"unsupported_command"</code>. Incoming SAVE notifications describe batch-file saving, not confirmation that configuration was persisted.</td></tr>
+      <tr data-group="system"><td><code>UQ / UA</code><br><span class="tag event">Unpair handshake</span></td><td><code class="payload">RX: {"cmd":"UQ","v":1}
+TX: {"cmd":"UA","v":1}</code></td><td>Device-initiated unpair. Disable reconnect, cancel queued work, clear persisted auto-connect keys, acknowledge UA and wait for peripheral disconnect. Reconnect requires the user picker. During OTA, UQ causes disconnect.</td></tr>
+      <tr data-group="system"><td><code>send_file</code><br><span class="tag">FF02</span></td><td><code class="payload">send_file</code></td><td>Literal text, not JSON. Subscribe to FF03 before requesting. The file hook retries busy responses up to 8 times with a 1200 ms delay, then validates NHRB before exposing EPCs.</td></tr>
+    </tbody></table></div>
+    <p class="empty" id="no-results" hidden>No commands match. Try a shorter term or reset the filters.</p>
+    <div class="note caution"><strong>Persistence is per command.</strong> Do not use a blanket “Apply is temporary; SAVE makes it permanent” rule. Link profile, Q/session and query parameters already persist in the documented module contract; TF and STF have different semantics, and general SAVE is unsupported.</div>
+    <details><summary>Response handling and error examples</summary><div>
+      <p>Correlate by <code>cmd</code> and inspect terminal status. The settings parser treats <code>err</code>, <code>error</code>, <code>failed</code> or <code>ok:false</code> as failure. Do not replace a reading with defaults when an ACK contains no value.</p>
+      <div class="code-block"><div class="code-head"><span>Illustrative JSON responses</span></div><pre><code>{"cmd":"SP","status":"ok"}
+{"cmd":"GP","val":20}
+{"cmd":"SF","status":"err","code":"unsupported_region"}
+{"cmd":"SAVE","status":"err","code":"unsupported_command"}
+{"cmd":"S","status":"err","code":"updating"}</code></pre></div>
+      <p>Generic GCFG replies are retained for older integrations. Firmware capability discovery and explicit request identifiers are proposed improvements, not implemented contracts.</p>
+    </div></details>
+    <p class="source">Source: services/bleService.ts · App.tsx · utils/settingsProtocol.ts · hooks/useSettingsActions.ts · docs/settings-firmware-contract.md</p>
+  </section>
+
+  <section id="data" aria-labelledby="data-title">
+    <div class="section-title"><span class="section-number">05</span><h2 id="data-title">Notifications &amp; saved-data formats</h2></div>
+    <h3>FF01: JSON or binary NH frames</h3>
+    <p>A first byte of <code>0x7B</code> (<code>{</code>) selects UTF-8 JSON parsing. <code>0x4E 0x48</code> (<code>NH</code>) selects binary live tags. Unknown frames are logged. The current JSON parser expects one complete JSON object in one notification.</p>
+    <div class="code-block"><div class="code-head"><span>NH live-tags frame · multibyte fields little-endian</span></div><pre><code>Offset  Length   Field
+0       2        ASCII "NH"
+2       1        Version = 1
+3       1        Type = 1
+4       4        Sequence, uint32 LE
+8       1        Item count
+9       variable Repeated items:
+                   epcLen: uint8
+                   EPC: epcLen raw bytes
+                   RSSI: int8
+                   countDelta: uint16 LE
+                   totalCount: uint32 LE</code></pre></div>
+    <p>The transport normalizes records into <code>{cmd:'live_tags', seq, d:[[epcHex,rssi,delta,total],…]}</code>. The scan hook aggregates by EPC and exposes <code>Tag</code> and <code>ScanStats</code> models. EPCs are hexadecimal strings; timestamps in the UI are JavaScript millisecond values.</p>
+    <h3 id="battery-data">Battery readings retain their physical meaning</h3>
+    <div class="code-block"><div class="code-head"><span>Illustrative compact GB response</span></div><pre><code>{
+  "cmd": "GB", "voltage": 8869, "state": "NORMAL", "load": "idle",
+  "battery_mv": 7920, "level": 72, "full": false,
+  "src": "bq", "valid": true, "chg": "fast CC", "fault": 0
+}</code></pre></div>
+    <p><code>voltage</code> measures GPIO7/FETOUT, which can rise while charging. Keep it separate from <code>battery_mv</code>. The UI prefers firmware <code>level</code> and marks invalid or stale telemetry unavailable; neither that estimate nor the legacy voltage fallback is a measured fuel-gauge state of charge. Disconnect retains the last reading with a stale flag instead of showing a false 0%.</p>
+    <h3>FF03 framing → NHRB file</h3>
+    <p>Each framed notification starts with a two-byte header: <code>0xFFFF</code> = START, a sequence number = DATA, <code>0xFFFE</code> = EOF. START carries JSON metadata such as format, version, size and chunk count. The client resolves little-/big-endian sequence compatibility from incoming chunks. Unframed JSON carries busy/error replies.</p>
+    <div class="code-block"><div class="code-head"><span>Illustrative START metadata</span></div><pre><code>{"cmd":"START","format":"NHRB","version":1,"size":202,"chunks":2}</code></pre></div>
+    <div class="table-wrap"><table><caption class="sr-only">NHRB version 1 file layout</caption><thead><tr><th>Offset</th><th>Length</th><th>Field / validation</th></tr></thead><tbody>
+      <tr><td>0</td><td>4</td><td>ASCII <code>NHRB</code>.</td></tr><tr><td>4 / 5 / 6 / 7</td><td>1 each</td><td>Version 1 / header length 32 / format ID 1 / record size 17.</td></tr>
+      <tr><td>8</td><td>4</td><td>Record count, uint32 LE.</td></tr><tr><td>12</td><td>4</td><td>Payload bytes, uint32 LE; must equal record count × 17.</td></tr>
+      <tr><td>16</td><td>4</td><td>Payload CRC32, uint32 LE; reflected polynomial <code>0xEDB88320</code>, initial/final XOR <code>0xFFFFFFFF</code>.</td></tr>
+      <tr><td>20</td><td>4</td><td>Unix timestamp, uint32 LE (seconds).</td></tr><tr><td>24</td><td>1</td><td>Maximum EPC length = 16 bytes.</td></tr>
+      <tr><td>25–31</td><td>7</td><td>Header bytes not interpreted by this parser.</td></tr><tr><td>32 onward</td><td>17 / record</td><td>EPC length byte (1–16), followed by a fixed 16-byte EPC storage area.</td></tr>
+    </tbody></table></div>
+    <p>Verify transfer chunk count and total size, then header constants, exact file length, record length and payload CRC before using the records. <code>parseNhrbFile()</code> returns <code>{header, epcs}</code>; the UI maps EPCs to <code>{INDEX, EPC}</code>.</p>
+    <p class="source">Source: services/bleService.ts · hooks/useScanLogic.ts · hooks/useFileTransfer.ts · utils/nhrbParser.ts · utils/battery.ts · types.ts</p>
+  </section>
+
+  <section id="sdk" aria-labelledby="sdk-title">
+    <div class="section-title"><span class="section-number">06</span><h2 id="sdk-title">TypeScript integration surface</h2></div>
+    <p class="intro">These are internal source interfaces, not a published npm SDK. The existing <code>bleService</code> singleton has one callback set; integrate through the application coordinator instead of installing competing callbacks.</p>
+    <div class="code-block"><div class="code-head"><span>Transport-level example · inside this Vite project</span></div><pre><code>import { bleService } from './services/bleService';
+
+bleService.setCallbacks(
+  data =&gt; routeDeviceData(data),
+  (message, type) =&gt; appendLog(message, type),
+  (event, payload) =&gt; routeFileEvent(event, payload),
+  (status, reason) =&gt; updateConnection(status, reason),
+);
+
+// Call from a click handler. Use App/useRFIDConnection in the full app.
+async function connectFromUserGesture() {
+  await bleService.connect();      // GATT + identity verification
+  await bleService.getSettings();  // sequential response-aware GETs
+}
+
+// Only after ready and the operation coordinator grants ownership:
+await bleService.startScan();      // notifications arrive via onData
+await bleService.stopScan();
+bleService.disconnect();
+
+// routeDeviceData / appendLog / routeFileEvent / updateConnection
+// are placeholders for your integration's handlers.</code></pre></div>
+    <div class="table-wrap"><table><caption class="sr-only">Selected public BLE service methods</caption><thead><tr><th>Methods</th><th>Contract</th></tr></thead><tbody>
+      <tr><td><code>connect()</code>, <code>disconnect()</code></td><td>Connect resolves after transport/identity setup; the full app separately waits for settings synchronization. Disconnect is intentional and suppresses reconnect.</td></tr>
+      <tr><td><code>getDeviceIdentity()</code>, <code>getDeviceName()</code></td><td>Return the verified identity or null, and current advertised name.</td></tr>
+      <tr><td><code>sendCommand(object): Promise&lt;void&gt;</code></td><td>Serialized JSON delivery. Does not generally await firmware operation success.</td></tr>
+      <tr><td><code>getPower()</code>, <code>getProfile()</code>, <code>getQSession()</code>, <code>getQueryParam()</code>, <code>getTagFocus()</code>, <code>getRegion()</code></td><td>Response-aware GETs return Promise&lt;void&gt;; data arrives through callbacks. The identity-send helper <code>getDeviceInfo()</code> itself uses raw sendCommand semantics.</td></tr>
+      <tr><td><code>setPower(dbm)</code>, <code>setLinkProfile(profile)</code>, <code>setQSession(q,session)</code>, <code>setQueryParam(intervalMs,dwellRaw,append)</code></td><td>Command-delivery helpers. Use settings transaction logic for ACK + read-back verification.</td></tr>
+      <tr><td><code>startScan()</code>, <code>stopScan()</code>, <code>startBatch()</code>, <code>stopBatch()</code>, <code>locateTag(epc)</code></td><td>Device actions; upper layers own mutual exclusion, stop/save completion and late-data rejection.</td></tr>
+      <tr><td><code>writeEpc(targetEpc,newEpc,password?)</code>, <code>writeData(epc,mem,ptr,data,password?)</code></td><td>WE/WD payload helpers; default password <code>00000000</code>. Upper layers validate, request user confirmation and await firmware reply.</td></tr>
+      <tr><td><code>requestFileTransfer()</code></td><td>Starts FF02/FF03 transfer. Events: request, start, progress, complete, busy, error. Parse the complete byte buffer as NHRB.</td></tr>
+      <tr><td><code>acquireOtaSession()</code>, <code>isUpdating()</code></td><td>Internal ownership interface. Use FirmwareUpdateService to coordinate release/resume and avoid competing GATT clients.</td></tr>
+    </tbody></table></div>
+    <p>For a native port, retain the protocol, queue, operation guards, identity checks and parsers; replace Web Bluetooth with the platform transport. Multiple readers require per-device service instances and callback routing instead of the current singleton.</p>
+    <p class="source">Source: services/bleService.ts · App.tsx · hooks/useRFIDConnection.ts · hooks/useSettingsActions.ts</p>
+  </section>
+
+  <section id="firmware" aria-labelledby="firmware-title">
+    <div class="section-title"><span class="section-number">07</span><h2 id="firmware-title">Firmware update protocol</h2></div>
+    <p class="intro">OTA targets <code>NHR10-C</code>, <code>REV-C</code>, protocol 1. It uses a separate GATT service or a vendor-specific WebUSB interface. Firmware images are not bundled with the application.</p>
+    <div class="flow" aria-label="Firmware installation flow"><div><b>Validate package</b><small>Manifest + SHA-256</small></div><div><b>Prepare &amp; review</b><small>Identity + compatibility</small></div><div><b>Transfer &amp; finish</b><small>Durable acknowledgements</small></div><div><b>Reboot &amp; confirm</b><small>Same ID + exact version</small></div></div>
+    <p>One app owner covers preparation, review, transfer and recovery. Pause polling, live tags, RFID commands and reconnect; drain pending ATT work before lending GATT. USB can operate without BLE, but if BLE is connected the selected updater must identify the same reader.</p>
+    <details open><summary>OTA Bluetooth UUIDs</summary><div><div class="table-wrap"><table><caption class="sr-only">OTA GATT endpoints</caption><thead><tr><th>Endpoint</th><th>UUID</th><th>Role</th></tr></thead><tbody>
+      <tr><td>Service</td><td><code>4e485200-10c0-4a01-8a01-000000000001</code></td><td>OTA service.</td></tr><tr><td>Write</td><td><code>4e485201-10c0-4a01-8a01-000000000001</code></td><td>NU frames; write with response.</td></tr>
+      <tr><td>Status</td><td><code>4e485202-10c0-4a01-8a01-000000000001</code></td><td>Read durable 20-byte NS status.</td></tr><tr><td>Info</td><td><code>4e485203-10c0-4a01-8a01-000000000001</code></td><td>Read UTF-8 JSON OtaInfo.</td></tr>
+      <tr><td>ACK</td><td><code>4e485205-10c0-4a01-8a01-000000000001</code></td><td>Subscribe to NS acknowledgements. Older devices can fall back to durable status polling.</td></tr>
+    </tbody></table></div></div></details>
+    <details><summary>NU request and NS status layouts</summary><div>
+      <div class="code-block"><div class="code-head"><span>Protocol v1 · all multibyte integers little-endian</span></div><pre><code>NU request (12-byte header + payload):
+  [0..1]  "NU"        [2]     version 1
+  [3]     operation   [4..7]  nonzero sequence uint32
+  [8..11] offset      [12..]  payload (0..500 bytes)
+
+Operations: 1 MANIFEST, 2 BEGIN, 3 DATA, 4 FINISH, 5 ABORT
+Transfer payload limit = device.max_frame - 12
+
+NS status (exactly 20 bytes):
+  [0..1]  "NS"        [2]      version 1
+  [3]     state       [4..5]   error/result uint16
+  [6]     source      [7]      reserved = 0
+  [8..11] sequence    [12..15] accepted offset uint32
+  [16..19] total image bytes uint32
+
+Source: 0 none, 1 BLE, 2 USB
+Client expectations: state 1 after MANIFEST; 2 during DATA;
+                     3 after FINISH; 4/error 13 after ABORT.</code></pre></div>
+      <p>BLE uses a transfer window of one: send DATA once, then verify durable sequence/owner/offset/total. Lost notifications trigger Status reads; uncertain DATA completion does not trigger retransmission. BEGIN allows up to 130 seconds; ordinary control and DATA ACKs use 10 seconds.</p>
+      <p>Device result codes: 0 OK; 1 malformed; 2 busy; 3 invalid state; 4 wrong offset; 5 wrong package/model; 6 image too large; 7 not ready; 8 insufficient power; 9 flash failure; 10 verification failure; 11 timeout; 12 disconnected; 13 cancelled; 14 charge-only; 15 scan data could not be saved.</p>
+    </div></details>
+    <details><summary>WebUSB identity and NX framing</summary><div>
+      <p>Expected USB VID/PID: <code>0x303A / 0x4020</code>; product <code>NHR10-C</code>; serial <code>NHR10-[12 uppercase hex digits]</code>. Configuration 1, interface 0, class 0xFF; bulk IN/OUT endpoint 1, packet size 64. Windows requires a compatible WinUSB driver.</p>
+      <div class="code-block"><div class="code-head"><span>NX RPC · one outstanding request</span></div><pre><code>0..1  "NX"             2     version 1
+3     opcode            4..5  payload length uint16 LE (0..512)
+6     result (reply)     7     reserved = 0
+8..11 nonzero request ID uint32 LE
+12..  payload
+
+Client uses: 1 HELLO, 2 INFO, 3 STATUS, 4 WRITE
+Response opcode = request opcode | 0x80
+HELLO payload = uint32 peer token
+WRITE payload = complete NU frame</code></pre></div>
+      <p>The transport collects partial bulk replies and rejects stale request IDs, invalid lengths and incomplete writes. Retirement uses vendor control request <code>0x32</code> bound to the peer token. Post-reboot discovery is restricted to the same canonical serial.</p>
+    </div></details>
+    <details><summary>.nhrota package contract and compatibility</summary><div>
+      <p>The package contains a 108-byte manifest followed by an ESP32-S3 application image (288 bytes to 3 MiB). The parser validates exact size, zero-padded text, semantic version, image hash and embedded application descriptor; raw BIN/ZIP/factory images are rejected.</p>
+      <div class="table-wrap"><table><caption class="sr-only">NHR1 package manifest fields</caption><thead><tr><th>Offset</th><th>Field</th></tr></thead><tbody>
+        <tr><td>0–3</td><td>ASCII <code>NHR1</code>.</td></tr><tr><td>4–7</td><td>Required bytes <code>01 01 03 00</code> for this package contract.</td></tr><tr><td>8–11</td><td>Application image size, uint32 LE.</td></tr><tr><td>12–43</td><td>32-byte SHA-256 of the image.</td></tr><tr><td>44–75</td><td>Version string, NUL-terminated and zero-padded.</td></tr><tr><td>76–107</td><td>Project string, NUL-terminated and zero-padded.</td></tr><tr><td>108 onward</td><td>Application image; descriptor version/project must match the manifest.</td></tr>
+      </tbody></table></div>
+      <p>Fresh OtaInfo must match product, hardware, project, protocol, slot size and selected transport; <code>ready:true</code>, <code>pending:false</code> and <code>charge_only:false</code> are required. Reject the same version. Downgrades require an engineering package plus explicit opt-in; approved releases cannot downgrade.</p>
+    </div></details>
+    <div class="note"><strong>100% transferred is not success.</strong> After FINISH, confirm the same canonical ID, exact target version, <code>ready === true</code> and <code>pending === false</code>. Cancellation is disabled once FINISH could have selected the boot slot. A lost FINISH reply proceeds to reboot verification, never ABORT.</div>
+    <p class="source">Source: services/otaProtocol.ts · otaPackage.ts · otaBleTransport.ts · otaUsbTransport.ts · firmwareUpdateService.ts · docs/firmware-upgrade.md</p>
+  </section>
+
+  <section id="release" aria-labelledby="release-title">
+    <div class="section-title"><span class="section-number">08</span><h2 id="release-title">Optional firmware release HTTP contract</h2></div>
+    <p class="intro">Configure <code>VITE_FIRMWARE_RELEASE_URL</code> at build time to enable “Check approved release.” The repository provides the consumer, not the server or an approved URL. Your service selects the release/channel.</p>
+    <div class="code-block"><div class="code-head"><span>.env.local · illustrative configuration</span></div><pre><code>VITE_FIRMWARE_RELEASE_URL=https://firmware.example.com/nhr10-c/stable.json</code></pre></div>
+    <div class="code-block"><div class="code-head"><span>GET release URL → schema-1 JSON · placeholders must be replaced</span></div><pre><code>{
+  "schema": 1,
+  "product": "NHR10-C",
+  "hardware": "REV-C",
+  "version": "1.2.0",
+  "url": "https://firmware.example.com/NHR10-C-1.2.0.nhrota",
+  "package_sha256": "&lt;64 hexadecimal characters: SHA-256 of the entire package&gt;",
+  "size": 123456,
+  "release_notes": "Your approved release notes",
+  "channel": "stable"
+}</code></pre></div>
+    <div class="table-wrap"><table><caption class="sr-only">HTTP release validation requirements</caption><thead><tr><th>Field / rule</th><th>Client behavior</th></tr></thead><tbody>
+      <tr><td>schema / product / hardware</td><td>Exact values <code>1</code>, <code>NHR10-C</code>, <code>REV-C</code>.</td></tr><tr><td>version</td><td>Valid semver; must equal the embedded package version.</td></tr>
+      <tr><td>url</td><td>HTTPS without embedded username/password. Both record and package requests must pass browser CORS.</td></tr><tr><td>package_sha256 / size</td><td>64 hexadecimal hash characters and exact package byte count (396 to 3,145,836). Whole-package hash must match before the image/descriptor checks.</td></tr>
+      <tr><td>release_notes / channel</td><td>Notes are optional text. Channel can be supplied as metadata; this client does not validate or select it. Selection is the backend's responsibility.</td></tr>
+      <tr><td>Fetch policy</td><td>GET, credentials omitted, redirects rejected, cache bypassed. Release JSON limited to 64 KiB; a shared 90-second deadline covers the record and package fetch.</td></tr>
+    </tbody></table></div>
+    <p>Protocol v1 has no vendor digital signature. SHA-256 proves consistency with the supplied manifest/approved record, not publisher identity. Protect the release service and its approval process. The Vite environment value is public frontend configuration and must not contain credentials.</p>
+    <p class="source">Source: services/otaRelease.ts · services/otaPackage.ts · docs/firmware-upgrade.md</p>
+  </section>
+
+  <section id="development" aria-labelledby="development-title">
+    <div class="section-title"><span class="section-number">09</span><h2 id="development-title">Build, validation &amp; deployment</h2></div>
+    <div class="grid"><div><h3>Local workflow</h3><div class="code-block"><div class="code-head"><span>Run from the repository root</span></div><pre><code>npm ci
+npm run dev       # Vite, port 3000
+npm run lint      # TypeScript: tsc --noEmit
+npm test          # Vitest
+npm run build     # Production files in dist/
+npm run preview   # Preview the production build</code></pre></div></div><div><h3>Deployment path</h3><div class="card"><p><strong>Local edit → commit → GitHub main → Vercel build → production site.</strong> The repository remote is <code>mickeykhuongtran/NHR10</code>. Successful production builds update <a href="https://nhr10-app-demo.vercel.app/">nhr10-app-demo.vercel.app</a>. Local saves alone do not publish changes.</p></div><p class="small">Vercel production settings live outside this repository. The GitHub-to-Vercel connection was confirmed separately during the project review; it is not configured by this HTML file.</p></div></div>
+    <p>This file lives at <code>public/api.html</code>. Vite copies it into <code>dist/api.html</code>; use <code>http://localhost:3000/api.html</code> during development. After committing and deploying it, the documentation path is <code>https://nhr10-app-demo.vercel.app/api.html</code>.</p>
+    <p>The reference embeds its CSS and JavaScript and requires no remote assets. It remains readable when opened directly from disk or with JavaScript disabled. Search, code-copy controls and printing enhance the reference; this page does not connect to hardware.</p>
+    <details><summary>What software checks do and do not establish</summary><div><p>Tests cover controller coordination, settings synchronization and actions, connection recovery, telemetry, notifications, locate/write behavior, OTA package/release validation, framing, transport errors, update ownership and confirmation UI. The development fixture <code>/tests/ui.html</code> uses simulated data and is not a production build entry.</p><p>Physical RF performance, BLE reliability, tag write outcomes, firmware persistence across power cycles and OTA power-loss/rollback behavior require tests on the actual reader and installed firmware. No hardware results are claimed by this reference.</p></div></details>
+    <p class="source">Source: package.json · vite.config.ts · tests/ · docs/firmware-upgrade.md · verified GitHub/Vercel deployment history</p>
+  </section>
+
+  <section id="sources" aria-labelledby="sources-title">
+    <div class="section-title"><span class="section-number">10</span><h2 id="sources-title">Sources &amp; compatibility boundaries</h2></div>
+    <p>This is a curated snapshot of the local workspace on <strong>02 October 2026</strong>, based on local HEAD <code>805d46f</code> plus existing modified/untracked source files, including OTA work. It is not a claim that every local file matches the deployed revision. Maintain this reference when protocol behavior changes.</p>
+    <div class="table-wrap"><table><caption class="sr-only">Primary reference sources</caption><thead><tr><th>Source</th><th>Used for</th></tr></thead><tbody>
+      <tr><td><code>README.md</code></td><td>Project context and general integration flow. Cross-checked against source; older broad SAVE/support claims are superseded below.</td></tr>
+      <tr><td><code>docs/settings-firmware-contract.md</code></td><td>Firmware-contract notes checked on 13 Sep 2026 against NHR-10-REVC/dev/ota-dev: command ACKs, persistent settings, region/SAVE limitations. Older text stating this controller does not start OTA is superseded by the updater implementation.</td></tr>
+      <tr><td><code>docs/firmware-upgrade.md</code></td><td>Updater workflow, release integration, ownership and hardware acceptance boundaries.</td></tr>
+      <tr><td><code>services/</code>, <code>hooks/</code>, <code>utils/</code>, <code>App.tsx</code>, <code>types.ts</code></td><td>Actual client payloads, types, UUIDs, validation, timing and state transitions.</td></tr>
+    </tbody></table></div>
+    <p>Device capability still depends on the installed firmware. “Client handler” or “helper exists” does not establish device support. The numeric parser ranges in this reference describe accepted client data; they are not RF calibration results or guarantees of hardware output.</p>
+    <p><a href="https://github.com/mickeykhuongtran/NHR10" target="_blank" rel="noopener noreferrer">Repository</a> · <a href="https://nhr10-app-demo.vercel.app/" target="_blank" rel="noopener noreferrer">Live controller</a> · <a href="#commands">Command index</a></p>
+  </section>
+  <footer>NEXTWAVES / NHR-10 Controller · Project &amp; API Reference · Source snapshot: 2026-10-02<br>Standalone documentation at public/api.html. Illustrative payloads are examples; this document sends no reader commands.</footer>
+</main>
+<div class="sr-only" id="copy-status" role="status" aria-live="polite"></div>
+<script>
+  (() => {
+    'use strict';
+    const rows = Array.from(document.querySelectorAll('#command-table tbody tr'));
+    const search = document.getElementById('command-search');
+    const group = document.getElementById('command-group');
+    const count = document.getElementById('command-count');
+    const empty = document.getElementById('no-results');
+    document.getElementById('command-controls').hidden = false;
+    function filterCommands() {
+      const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      let visible = 0;
+      rows.forEach(row => {
+        const text = row.textContent.toLowerCase();
+        row.hidden = !((group.value === 'all' || row.dataset.group === group.value) && words.every(word => text.includes(word)));
+        if (!row.hidden) visible += 1;
+      });
+      count.textContent = visible + ' of ' + rows.length + ' command entries';
+      empty.hidden = visible !== 0;
+    }
+    search.addEventListener('input', filterCommands);
+    group.addEventListener('change', filterCommands);
+    document.getElementById('clear-search').addEventListener('click', () => { search.value = ''; group.value = 'all'; filterCommands(); search.focus(); });
+    filterCommands();
+    document.querySelectorAll('.code-block').forEach(block => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'copy'; button.textContent = 'Copy';
+      button.setAttribute('aria-label', 'Copy ' + block.querySelector('.code-head span').textContent);
+      block.querySelector('.code-head').appendChild(button);
+      button.addEventListener('click', async () => {
+        const code = block.querySelector('code');
+        try {
+          if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('Clipboard unavailable');
+          await navigator.clipboard.writeText(code.textContent);
+          button.textContent = 'Copied';
+          document.getElementById('copy-status').textContent = 'Code copied to clipboard.';
+        } catch {
+          const selection = window.getSelection(); const range = document.createRange();
+          range.selectNodeContents(code); selection.removeAllRanges(); selection.addRange(range);
+          button.textContent = 'Selected';
+          document.getElementById('copy-status').textContent = 'Code selected. Use Ctrl+C or your system copy command.';
+        }
+        setTimeout(() => { button.textContent = 'Copy'; }, 2200);
+      });
+    });
+    const printButton = document.getElementById('print-button');
+    printButton.hidden = false;
+    let previouslyClosed = [];
+    window.addEventListener('beforeprint', () => {
+      previouslyClosed = Array.from(document.querySelectorAll('details:not([open])'));
+      previouslyClosed.forEach(detail => { detail.open = true; });
+    });
+    window.addEventListener('afterprint', () => { previouslyClosed.forEach(detail => { detail.open = false; }); previouslyClosed = []; });
+    printButton.addEventListener('click', () => window.print());
+    if ('IntersectionObserver' in window) {
+      const links = Array.from(document.querySelectorAll('nav a'));
+      const observer = new IntersectionObserver(entries => {
+        for (const entry of entries) if (entry.isIntersecting) {
+          links.forEach(link => { if (link.hash === '#' + entry.target.id) link.setAttribute('aria-current', 'location'); else link.removeAttribute('aria-current'); });
+        }
+      }, { rootMargin:'0px 0px -65% 0px', threshold:0 });
+      document.querySelectorAll('main > section').forEach(section => observer.observe(section));
+    }
+  })();
+</script>
+</body>
+</html>

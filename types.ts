@@ -38,9 +38,9 @@ export interface SettingsSyncRevision {
   regionBand: number;
 }
 
-export type RegionBandPreset = 'US' | 'ETSI' | 'VN' | 'JP' | 'KOR';
+export type RegionBandPreset = import('./utils/gen2').Band;
 export type RegionBandSelection = RegionBandPreset | 'Custom';
-export type RegionBandMode = 'template' | 'custom' | 'unknown';
+export type RegionBandMode = 'template' | 'custom' | 'native' | 'unknown';
 
 export interface RegionBandConfig {
   val: string;
@@ -72,11 +72,18 @@ export type BatteryChargePhase =
 /**
  * Latest battery telemetry reported by the NHR-10 firmware.
  *
- * `visualPercent` is a voltage-zone gauge, not a measured state of charge.
+ * `visualPercent` uses the firmware presentation when reported; older firmware
+ * falls back to a voltage-zone estimate. Neither is a measured state of charge.
  * The raw integer milli-unit values remain authoritative for diagnostics.
  */
 export interface BatterySnapshot {
+  /** GPIO7/FETOUT voltage; it can differ from battery voltage while charging. */
   voltageMv: number;
+  batteryVoltageMv?: number;
+  source?: 'bq' | 'fetout' | 'unknown';
+  gaugeSource?: 'firmware' | 'legacy-voltage';
+  valid?: boolean;
+  full?: boolean;
   protectionState: BatteryProtectionState;
   loadState?: BatteryLoadState;
   visualPercent: number;
@@ -91,12 +98,14 @@ export interface BatterySnapshot {
 }
 
 export interface Settings {
+  fccMode?: 'NORMAL' | 'LAB';
   power: number;
   buzzer: boolean;
   tagFocus: boolean;
   fastTid: boolean;
   linkProfile: number;
   qValue: number;
+  target?: number;
   session: number;
   scanParams: {
     interval: number;
@@ -107,6 +116,7 @@ export interface Settings {
   version: string;
   /** Firmware inside the purchased UHF module, reported by GRI.ver. */
   moduleVersion?: string;
+  moduleType?: number;
   temperature: number;
   batterySnapshot: BatterySnapshot | null;
   /** Short, human-readable name shown in the UI (for example NHR10-8658A8). */

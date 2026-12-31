@@ -7,11 +7,13 @@ interface PageHeaderProps {
   meta?: React.ReactNode;
   actions?: React.ReactNode;
   className?: string;
+  titleInDock?: boolean;
 }
 
 export const PageHeader: React.FC<PageHeaderProps> = ({
   actions,
   className = '',
+  titleInDock = false,
   meta,
   subtitle,
   title,
@@ -20,7 +22,8 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
     <div className="flex min-w-0 items-start gap-3 text-left">
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <h1 className="text-2xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-[28px]">
+          <h1 className={'text-2xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-[28px]' +
+            (titleInDock ? ' lg:sr-only' : '')}>
             {title}
           </h1>
           {meta && (

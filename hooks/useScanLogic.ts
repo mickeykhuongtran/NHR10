@@ -3,6 +3,8 @@ import { flushSync } from 'react-dom';
 import { bleService } from '../services/bleService';
 import { ScanStats, Tag, ScanType, TagVisibility } from '../types';
 
+import type { Wire } from '../utils/gen2';
+
 const TAG_ACTIVE_MS = 1200;
 const DEFAULT_TAG_REMOVE_MS = 3000;
 const TAG_RENDER_INTERVAL_MS = 500;
@@ -62,7 +64,7 @@ const isSuccessfulControlResponse = (data: any): boolean => {
 const isControlErrorResponse = (data: any): boolean => {
   if (data.err !== undefined && data.err !== 0) return true;
   const status = getControlStatusText(data);
-  return status.includes('fail') || status.includes('error') || status.includes('denied');
+  return data.ok === false || status === 'err' || status.includes('fail') || status.includes('error') || status.includes('denied');
 };
 
 export const useScanLogic = (addLog: (msg: string, type: 'info' | 'error' | 'rx' | 'tx') => void) => {
@@ -90,6 +92,7 @@ export const useScanLogic = (addLog: (msg: string, type: 'info' | 'error' | 'rx'
   const ratesRef = useRef(new Map<string, { reads: number; unique: number }>());
   const statsLastAtRef = useRef(Date.now());
   const isScanningRef = useRef(false);
+  const scoped = useRef(false);
   const activeScanTypeRef = useRef<ScanType>(null);
   const stopRequestedRef = useRef(true);
   const stopInFlightRef = useRef(false);
@@ -148,11 +151,12 @@ export const useScanLogic = (addLog: (msg: string, type: 'info' | 'error' | 'rx'
   const applyDeviceScanStopped = useCallback(() => {
     const stoppedAt = Date.now();
 
+    // Drain synchronously while the scan still accepts its final records.
+    bleService.suspendLiveTags(activeScanTypeRef.current === 'interactive');
     stopRequestedRef.current = true;
     stopInFlightRef.current = false;
     isScanningRef.current = false;
     activeScanTypeRef.current = null;
-    bleService.suspendLiveTags();
     windowReadsRef.current.clear();
     windowUniqueRef.current.clear();
     ratesRef.current.clear();
@@ -318,9 +322,30 @@ export const useScanLogic = (addLog: (msg: string, type: 'info' | 'error' | 'rx'
   }, [requestPublish]);
 
   const handleDataReceived = useCallback((data: any) => {
+    if (data.cmd === 'GSSTAT' && data.mode === 'batch' && ['starting','scanning'].includes(data.state)) {
+      scoped.current = true;
+      applyDeviceScanStarted('batch');
+      addLog('Reconnected to the running Batch. Stop and save when ready.', 'info');
+      return;
+    }
+    if (data.cmd === 'SCN') {
+      if (data.status !== 'ok' || !['live', 'batch'].includes(data.mode)) return;
+      scoped.current = true;
+      applyDeviceScanStarted(data.mode === 'live' ? 'interactive' : 'batch');
+      addLog('Scenario ' + data.mode + ' started', 'info');
+      return;
+    }
+    if (data.cmd === 'S' || data.cmd === 'SB') scoped.current = false;
     if (SCAN_CONTROL_COMMANDS.has(data.cmd)) {
       if (isControlErrorResponse(data)) {
-        addLog(`${data.cmd} failed: ${data.err ?? data.status ?? data.state ?? 'Unknown error'}`, 'error');
+        const reason = data.code ?? data.msg ?? data.err ?? data.status ?? data.state ?? 'Unknown error';
+        const hints: Record<string, string> = {
+          charging: 'Reader is on external power. Unplug USB-C to scan.',
+          lab_only: 'Reader is in FCC LAB. Exit LAB in the Windows console.',
+          lab_plan_required_or_rejected: 'Check the test plan in the FCC console.',
+          low_battery: 'Charge the reader before scanning.',
+        };
+        addLog(String(data.cmd) + ' failed: ' + (hints[reason] ?? reason), 'error');
         return;
       }
 
@@ -330,8 +355,10 @@ export const useScanLogic = (addLog: (msg: string, type: 'info' | 'error' | 'rx'
 
       if (data.cmd === 'S') {
         applyDeviceScanStarted('interactive');
+        addLog('Scanning Started', 'info');
       } else if (data.cmd === 'SB') {
         applyDeviceScanStarted('batch');
+        addLog('Batch Mode Started', 'info');
       } else if (data.cmd === 'X' || data.cmd === 'XB') {
         applyDeviceScanStopped();
       }
@@ -366,8 +393,7 @@ export const useScanLogic = (addLog: (msg: string, type: 'info' | 'error' | 'rx'
       const safeCountDelta = Math.max(0, Math.trunc(countDelta));
       const deviceCount = Math.max(0, Math.trunc(totalCount));
       const previousDeviceCount = deviceCountsRef.current.get(epc);
-      const newReads = previousDeviceCount === undefined ? deviceCount
-        : deviceCount >= previousDeviceCount ? deviceCount - previousDeviceCount : safeCountDelta;
+      const newReads = Math.max(safeCountDelta, deviceCount - (previousDeviceCount ?? 0));
       deviceCountsRef.current.set(epc, deviceCount);
       if (newReads === 0) return;
 
@@ -401,24 +427,24 @@ export const useScanLogic = (addLog: (msg: string, type: 'info' | 'error' | 'rx'
     }
   }, [addLog, applyDeviceScanStarted, applyDeviceScanStopped, requestPublish]);
 
-  const startScan = async () => {
+  // A GATT write does not prove that RF started. The notification handler
+  // also covers the physical button, including replies arriving before ATT.
+  const requestStart = async (batch: boolean, options?: Wire) => {
+    if (options) {
+      const mode = batch ? 'batch' : 'live';
+      if (options.cmd !== 'SCN' || options.mode !== mode) throw new Error('Invalid Scenario mode.');
+      const ack = await bleService.exchange(options);
+      if (ack.status !== 'ok' || ack.mode !== mode) throw new Error('Scenario start not confirmed.');
+      return;
+    }
     try {
-      stopRequestedRef.current = true;
-      isScanningRef.current = false;
-      activeScanTypeRef.current = null;
-      resetScanData();
-      setScanStartedAt(null);
-      setScanStoppedAt(null);
-      await bleService.startScan();
-      applyDeviceScanStarted('interactive');
-      addLog('Scanning Started', 'info');
-    } catch (e: any) {
-      stopRequestedRef.current = true;
-      isScanningRef.current = false;
-      activeScanTypeRef.current = null;
-      addLog(e.message, 'error');
+      if (batch) await bleService.startBatch();
+      else await bleService.startScan();
+    } catch (error: any) {
+      if (!error?.deviceReply) addLog(error.message, 'error');
     }
   };
+  const startScan = (options?: Wire) => requestStart(false, options);
 
   const stopScan = async () => {
     const stopType = activeScanTypeRef.current ?? activeScanType;
@@ -434,6 +460,13 @@ export const useScanLogic = (addLog: (msg: string, type: 'info' | 'error' | 'rx'
       return;
     }
 
+    if (scoped.current) {
+      stopInFlightRef.current = true;
+      try {
+        await bleService.exchange({cmd:stopType === 'batch' ? 'XB' : 'X'});
+      } finally { stopInFlightRef.current = false; }
+      return;
+    }
     const stoppedAt = Date.now();
     stopInFlightRef.current = true;
     applyDeviceScanStopped();
@@ -503,24 +536,7 @@ export const useScanLogic = (addLog: (msg: string, type: 'info' | 'error' | 'rx'
     }
   };
 
-  const startBatch = async () => {
-    try {
-      stopRequestedRef.current = true;
-      isScanningRef.current = false;
-      activeScanTypeRef.current = null;
-      resetScanData();
-      setScanStartedAt(null);
-      setScanStoppedAt(null);
-      await bleService.startBatch();
-      applyDeviceScanStarted('batch');
-      addLog('Batch Mode Started', 'info');
-    } catch (e: any) {
-      stopRequestedRef.current = true;
-      isScanningRef.current = false;
-      activeScanTypeRef.current = null;
-      addLog(e.message, 'error');
-    }
-  };
+  const startBatch = (options?: Wire) => requestStart(true, options);
 
   const clearTags = () => {
     clearGroup(false);

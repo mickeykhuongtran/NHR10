@@ -1,6 +1,6 @@
 # Device settings: frontend fixes and firmware response contract
 
-Source checked: `D:/Firmware-Develop/NHR-10-REVC`, confirmed by the device owner as the firmware 2.8 project. Firmware was inspected only; this web change does not modify or flash it.
+Source checked on 13/09/2026: `D:/Firmware-Develop/NHR-10-REVC`, branch `dev/ota-dev`. `DI.fw` identifies the ESP application (for example `1.1.0-dev.14`); `GRI.ver` identifies the purchased UHF module firmware (for example `2.8`). They are separate version fields. This web change does not flash the device.
 
 ## Fixed in the web controller
 
@@ -14,48 +14,57 @@ Source checked: `D:/Firmware-Develop/NHR-10-REVC`, confirmed by the device owner
 | Setting | Read request / successful reply | Apply request / current acknowledgement |
 |---|---|---|
 | RF power | `GP` → `GP` with numeric `val` | `SP` → `SP`, `status: ok` (sometimes includes `val`) |
-| RF link profile | `GLP` → `GLP` with numeric `val` | `SLP` uses the same module opcode; firmware may report `GLP` with `val`, or omit the success reply if no data byte exists |
+| RF link profile | `GLP` → `GLP` with numeric `val` | `SLP` → `SLP`, `status: ok`, numeric `val`; legacy reply/read-back compatibility remains in the client |
 | Q / Session | `GQS` → `GQS` with `q`, `session` | `SQS` → `SQS`, `status: ok` |
 | Query parameters | `GQP` → `GQP` with `interval` in ms, `dwell`, `times` | `SQP` → `SQP`, `status: ok` |
 | Tag Focus | `GTF` → `GTF` with `val: 0/1` | `TF` → `TF`, `status: ok`, without a value |
 | Bluetooth name | `GDN` → `GDN` with string `val` | `SDN` → `SDN`, `status: ok`, string `val` |
+| Region | `GF` → `GF`, `status: ok`, current module region | `SF` → `SF`, `status: ok`, for supported persistent presets |
 
-The current GET extended-parameter error response is `GCFG`, not the originating `GQS/GQP/GTF`. The frontend accepts this error during its serialized extended-parameter transaction. The corresponding firmware handlers are in `components/ble_service/ble_command_protocol.c` and `components/rfid_module/rfid_module.c`.
+Current extended-parameter and transport errors retain the originating command (`GQS/GQP/GTF`, etc.). The frontend retains generic `GCFG` compatibility for older module integrations. The firmware serializes module commands through matched responses, including shared opcodes and compound commands. The handlers are in `components/ble_service/ble_command_protocol.c`, `components/rfid_module/rfid_module.c` and `components/rfid_module/rfid_transaction.c`.
 
 No firmware addition is required for the UI stability fix or normal feedback for the settings above. RF profile and Q/Session setters currently save to module flash, Query Parameter also saves, while TF applies a temporary setting and STF saves Tag Focus. A blanket claim that all Apply operations are temporary would be inaccurate.
 
-## Missing handlers required for Region and Save configuration
+## EX10 link profiles
 
-The inspected BLE command dispatcher does not handle `GF`, `SF`, or a configuration-save request `SAVE`. The `SAVE` JSON in `main/main.c` describes **batch inventory file progress**, not configuration persistence. Until firmware implements these operations, the web must report missing confirmation instead of success.
+The RF Link Profile and Combined RF parameters selectors use the EX10 Format 1 table in ZK SDK V6.8, UHF RFID Reader Series User Manual V2.25, section 8.4.31, printed page 85. BLF is the tag backscatter link frequency, separate from the regional carrier plan. Tari is the reference interval for reader-to-tag signaling.
 
-Required minimum contract (examples describe proposed firmware additions, not existing support):
+| Profile ID | BLF (kHz) | Tag encoding | Tari (µs) | Preset |
+|---:|---:|---|---:|---|
+| 1 | 640 | Miller 2 | 7.5 | |
+| 3 | 320 | Miller 2 | 20 | |
+| 5 | 320 | Miller 4 | 20 | |
+| 7 | 250 | Miller 4 | 20 | |
+| 11 | 640 | FM0 | 7.5 | Quick |
+| 12 | 320 | Miller 2 | 15 | |
+| 13 | 160 | Miller 8 | 20 | Deep |
+| 15 | 640 | Miller 4 | 7.5 | |
+| 50 | 640 | FM0 | 6.25 | |
+| 51 | 640 | Miller 2 | 6.25 | |
+| 52 | 426 | FM0 | 15 | |
+| 53 | 640 | Miller 4 | 7.5 | Standard |
 
-```json
-{"cmd":"GF"}
-{"cmd":"GF","status":"ok","mode":"template","val":"US"}
+The C# demo also lists extended Format 2 IDs. The current handheld setters use 6-bit IDs. Keep 15 and 53 distinct even though these three published fields match. Never truncate a 16-bit value or translate zero to a preset. Unknown readbacks cannot be applied from either menu. The separate FCC A01 profile selector retains its original choices.
 
-{"cmd":"SF","val":"US","save":true}
-{"cmd":"SF","status":"ok","mode":"template","val":"US","save":true}
+Selecting an entry previews parameters. Apply sends SLP for an individual profile or SRP for the combined settings. Verify the returned value and perform a separate power-cycle check for persistence. Historical checks on a REV-C test reader cover 11, 13 and 53. Listing other IDs describes the SDK and does not establish module acceptance, RF measurements or performance.
 
-{"cmd":"SF","mode":"custom","start_khz":918500,"count":9,"space_125khz":4,"save":true}
-{"cmd":"SF","status":"ok","mode":"custom","val":"CUSTOM","start_khz":918500,"count":9,"space_125khz":4,"save":true}
+## Current Region and Save limits
 
-{"cmd":"SAVE"}
-{"cmd":"SAVE","status":"ok"}
+- On mix.1 select one of the 28 native templates. Verify the saved or temporary range with GF in native mode. Type 113 on EX10 2.8 accepts KOR indices 0–5. A module rejection is a failed transaction.
+- On that module, Custom maps to an exact subset of the eight VN centers, 918750 through 922250 kHz in steps of 500 kHz. Another grid is blocked. Logical GF and native GF can describe the same subset differently. Earlier firmware can reject a plan or persistence flag.
+- Read GRP to verify all four SRP values. Keep per-scan SCN overrides separate from persistent configuration. On reconnect during Batch, use GSSTAT and GB and defer RF polling until terminal SAVE.
+- A general configuration `SAVE` command is still unsupported. It returns `status: err`, `code: unsupported_command`. Existing settings that save directly remain persistent; the `SAVE` JSON from `main/main.c` describes **batch inventory file progress**, not configuration persistence.
+- Invalid arguments and unsupported commands now receive an error carrying the original command. During OTA, RF commands receive `code: updating`; the identity/name/battery reads `DI`, `GDN` and `GB` remain available. Use the dedicated upgrade screen for OTA. An error reply does not confirm a firmware change.
 
-{"cmd":"SF","status":"err","code":"invalid_region","msg":"Unsupported frequency plan"}
-{"cmd":"SAVE","status":"err","code":"storage","msg":"Configuration was not saved"}
-```
+## BLE and OTA coexistence
 
-- GF must return the actual module configuration, including `start_khz`, `count`, `space_125khz` for custom plans. Template names expected by the web are US, ETSI, VN, JP and KOR; define their mappings explicitly in firmware.
-- SF must validate the complete frequency plan, apply it to the module and report hardware errors. When `save: true`, success must also require successful persistence; report a persistence error separately if applying succeeded but saving failed.
-- Define exactly which settings SAVE persists. Send its successful acknowledgement only after those writes finish. Do not reuse `mode: batch` progress messages as configuration success.
-- Unsupported commands and invalid arguments should return `status: err` with the original `cmd` and an error code, instead of only logging internally and leaving the app to time out.
+RFID commands and file transfer retain service `0x00FF` with `FF01/FF02/FF03`. OTA uses separate 128-bit characteristics. The control app does not need to write to OTA characteristics to use RFID. Before switching from the updater to the controller, disconnect the updater's BLE session.
+
+Settings synchronization waits for each GET terminal reply, with bounded timeout and session cancellation on an ambiguous timeout. Initial connection and reconnect expose ready controls and enable polling only after synchronization finishes. A single read causing the device to power off is still a firmware/hardware fault to diagnose; client pacing and correct telemetry do not establish its cause.
 
 ## Recommended protocol improvements
 
-1. Give SET replies their original command name (`SLP`, not `GLP`), explicit success/error status and the effective value. Return the originating GET name on errors instead of the generic GCFG. Queue module transactions through their responses rather than relying only on the mutable `last_get_cfg_no` / `last_set_extended_cmd` globals.
-2. Add a request identifier, echoed unchanged in the terminal reply. This requires a matching frontend update: the current implementation correlates by command and permits one user settings transaction at a time. Identifiers distinguish late replies from a retried request for the same command.
-3. Advertise supported commands and persistence semantics in a capability response so the UI can disable unavailable features without guessing from the firmware version string.
+1. Add a request identifier, echoed unchanged in the terminal reply. This requires a matching frontend update: the current implementation correlates by command and permits one user settings transaction at a time. Identifiers distinguish late replies from a retried request for the same command.
+2. Extend GCAP and GMIX to advertise supported regions and persistence semantics in a capability response so the UI can disable unavailable features without guessing from the firmware version string.
 
 Validation should include module rejection, invalid input, missing response, a read-back different from the requested value, disconnect during Apply, repeated reads, persistence failure, and batch SAVE notifications interleaved with configuration handling. UI tests use simulated replies; RF operation and persistence across a power cycle require hardware verification.

@@ -111,11 +111,27 @@ export const parseBatterySnapshot = (
   const pdVoltageMv = parseInteger(payload.pd_v);
   const pdCurrentMa = parseInteger(payload.pd_i);
   const chargerFaultMask = parseInteger(payload.fault);
+  const hasPresentation = ['level', 'full', 'battery_mv', 'src', 'valid'].some(key => key in payload);
+  const level = parseInteger(payload.level);
+  const levelValid = level !== null && level >= 0 && level <= 100;
+  const presentationValid = payload.valid === true && levelValid;
+  const batteryVoltageMv = parseInteger(payload.battery_mv);
+  const source = payload.src === 'bq' || payload.src === 'fetout' || payload.src === 'unknown'
+    ? payload.src : undefined;
 
   return {
     voltageMv,
     protectionState,
-    visualPercent: batteryVisualPercent(voltageMv),
+    // A stale/held modern view must not become a fresh 100% reading just
+    // because USB raises FETOUT above the legacy battery-voltage range.
+    visualPercent: hasPresentation
+      ? (presentationValid && payload.full === true ? 100 : levelValid ? level : 0)
+      : batteryVisualPercent(voltageMv),
+    gaugeSource: hasPresentation ? 'firmware' : 'legacy-voltage',
+    ...(hasPresentation ? { valid: presentationValid, full: presentationValid && payload.full === true } : {}),
+    ...(batteryVoltageMv !== null && batteryVoltageMv >= MIN_PLAUSIBLE_PACK_MV && batteryVoltageMv <= MAX_PLAUSIBLE_PACK_MV
+      ? { batteryVoltageMv } : {}),
+    ...(source !== undefined ? { source } : {}),
     ...(loadState !== undefined ? { loadState } : {}),
     ...(chargePhase !== undefined ? { chargePhase } : {}),
     ...(vbusMv !== null ? { vbusMv } : {}),
@@ -124,6 +140,6 @@ export const parseBatterySnapshot = (
     ...(pdCurrentMa !== null ? { pdCurrentMa } : {}),
     ...(chargerFaultMask !== null ? { chargerFaultMask } : {}),
     receivedAtMs,
-    stale: false,
+    stale: hasPresentation && !presentationValid,
   };
 };

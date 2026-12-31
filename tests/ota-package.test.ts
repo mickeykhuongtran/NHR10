@@ -63,3 +63,17 @@ it('rejects malformed Info instead of treating missing flags as readiness', () =
   expect(parseInfo(encoded(testInfo))).toEqual(testInfo);
   for (const change of [{ ready: undefined }, { pending: 0 }, { id: 'scanner' }, { max_frame: 513 }, { slot_size: -1 }]) expect(() => parseInfo(encoded({ ...testInfo, ...change }))).toThrow();
 });
+
+it('keeps A01 engineering files separate and rejects lookalikes and retired builds', async () => {
+  const fw = 'nhr10-c-fct.a01.v02';
+  await expect(parsePackage(await packageBytes(fw))).rejects.toThrow(/approved BLE/);
+  await expect(parsePackage(await packageBytes('nhr10-c-fct.a01.v00'))).rejects.toThrow(/semantic/);
+  const product = await parsePackage(await packageBytes());
+  const receiver = {...testInfo, fw:'nhr10-c-fct.a01.v01'};
+  const lab = {...product, version:fw, packageHash:'ee12c7f4d363ff07abe4c9e22382b7bee2a883c44ad4ba936f239e82484a4f1a'};
+  expect(() => assertCompatible(lab, receiver, 'ble')).not.toThrow();
+  expect(() => assertCompatible(lab, {...receiver,max_frame:512}, 'usb')).toThrow(/Bluetooth/);
+  expect(() => assertCompatible(lab, {...receiver,fw}, 'ble')).toThrow(/already/);
+  expect(() => assertCompatible(product, receiver, 'ble')).toThrow(/migration/);
+  expect(() => assertCompatible(lab, testInfo, 'ble')).toThrow(/migration/);
+});

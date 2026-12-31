@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="NHR10-C integration quick reference: BLE API, TypeScript SDK calls, payloads, events and optional firmware updates.">
+  <meta name="color-scheme" content="light">
+  <title>NHR10-C · API &amp; SDK Integration</title>
+  <style>
+    :root { --ink:#172b3a; --muted:#506578; --line:#dce4e9; --paper:#fff; --bg:#f4f7f9; --accent:#006c70; --soft:#e6f4f1; --orange:#ba5528; --nav:246px; }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; scroll-padding-top:28px; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+    a { color:var(--accent); text-underline-offset:3px; }
+    a:hover { text-decoration-thickness:2px; }
+    button,input,select { font:inherit; }
+    button { cursor:pointer; }
+    button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible { outline:3px solid #c16a31; outline-offset:3px; }
+    .skip { position:fixed; left:16px; top:-90px; background:white; padding:10px 18px; z-index:20; }
+    .skip:focus { top:12px; }
+    .sidebar { position:fixed; inset:0 auto 0 0; width:var(--nav); padding:32px 22px 22px; background:var(--paper); border-right:1px solid var(--line); overflow:auto; }
+    .brand { display:flex; align-items:center; gap:11px; font-size:16px; font-weight:750; letter-spacing:-.4px; }
+    .mark { display:grid; place-items:center; width:36px; height:36px; background:var(--accent); color:white; border-radius:9px; font:700 17px/1 monospace; }
+    .edition { margin:12px 0 32px; font-size:12px; color:var(--muted); }
+    .nav-label,.eyebrow { font-size:11px; font-weight:750; letter-spacing:1.8px; text-transform:uppercase; }
+    .nav-label { color:var(--muted); margin:22px 10px 9px; }
+    nav a { display:flex; gap:12px; padding:9px 10px; border-radius:6px; text-decoration:none; color:var(--muted); font-size:13px; }
+    nav a:hover,nav a[aria-current="location"] { color:var(--accent); background:var(--soft); }
+    nav .num { color:#647b8c; font:11px/22px ui-monospace,monospace; }
+    .nav-footer { border-top:1px solid var(--line); padding-top:19px; margin-top:26px; font-size:12px; color:var(--muted); }
+    .nav-footer a { display:block; margin:8px 0; }
+    .manual-search { margin:0 0 17px; }
+    .manual-search label { display:block; font-size:11px; color:var(--muted); margin-bottom:6px; font-weight:700; }
+    .manual-results { margin:8px 0; padding:0; list-style:none; font-size:12px; max-height:310px; overflow:auto; }
+    .manual-results li { margin:0; padding:0; }
+    .manual-results a { display:block; padding:8px; border-bottom:1px solid var(--line); text-decoration:none; }
+    .manual-results small { display:block; color:var(--muted); font-size:10px; margin-top:3px; }
+    main { margin-left:var(--nav); max-width:1450px; padding:42px 60px 30px; }
+    .topline { display:flex; justify-content:space-between; align-items:center; gap:15px; margin-bottom:30px; }
+    .breadcrumb { font-size:12px; color:var(--muted); }
+    .actions { display:flex; gap:8px; flex-wrap:wrap; }
+    .button { display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:6px; background:white; color:var(--ink); text-decoration:none; font-size:12px; padding:8px 13px; }
+    .button.primary { color:white; background:var(--accent); border-color:var(--accent); }
+    .hero { background:var(--paper); border:1px solid var(--line); border-top:4px solid var(--accent); border-radius:9px; padding:36px 38px 30px; }
+    .eyebrow { color:var(--accent); margin:0 0 12px; }
+    h1 { font-size:clamp(30px,4vw,46px); line-height:1.15; font-weight:750; letter-spacing:-1.8px; margin:0 0 17px; }
+    h1 span { display:block; color:var(--muted); font-weight:450; }
+    .lead { max-width:750px; color:var(--muted); font-size:16px; margin:0; }
+    .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:24px; }
+    .chip { border:1px solid var(--line); border-radius:5px; padding:4px 9px; font-size:11px; background:#f8fafb; }
+    .stats { display:grid; grid-template-columns:repeat(3,1fr); margin-top:30px; border-top:1px solid var(--line); padding-top:23px; gap:18px; }
+    .stats strong { display:block; font-size:18px; letter-spacing:-.5px; }
+    .stats span { display:block; font-size:12px; color:var(--muted); }
+    section { margin-top:48px; min-width:0; }
+    .section-title { display:flex; gap:13px; align-items:baseline; margin-bottom:18px; }
+    .section-number { font:12px ui-monospace,monospace; color:var(--accent); }
+    h2 { font-size:25px; letter-spacing:-.7px; line-height:1.3; margin:0; }
+    h3 { font-size:17px; line-height:1.4; margin:25px 0 10px; letter-spacing:-.2px; }
+    p { margin:12px 0; }
+    .intro { color:var(--muted); margin-top:-3px; }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px; }
+    .card { border:1px solid var(--line); border-radius:8px; background:white; padding:22px; }
+    .card h3 { margin:0 0 8px; }
+    .card p { margin:0; color:var(--muted); font-size:14px; }
+    .card .label { color:var(--accent); font-size:11px; text-transform:uppercase; font-weight:750; letter-spacing:1px; display:block; margin-bottom:10px; }
+    .note { padding:16px 20px; border-left:3px solid var(--accent); border-radius:0 6px 6px 0; background:var(--soft); font-size:13px; margin:20px 0; }
+    .note.caution { border-color:var(--orange); background:#fff1e7; }
+    .note strong { color:var(--ink); }
+    .flow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:20px 0; }
+    .flow div { position:relative; border:1px solid var(--line); border-radius:7px; background:white; padding:17px 16px; }
+    .flow div:not(:last-child)::after { content:'→'; position:absolute; right:-12px; top:32px; z-index:1; color:var(--accent); background:var(--bg); }
+    .flow b { display:block; font-size:13px; }
+    .flow small { color:var(--muted); font-size:12px; }
+    .table-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:8px; background:white; margin:16px 0; }
+    table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; }
+    th { padding:12px 15px; background:#edf2f5; color:#445b6d; font-size:11px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; }
+    td { padding:13px 15px; vertical-align:top; border-top:1px solid var(--line); }
+    td p { margin:6px 0 0; }
+    td:first-child { font-weight:600; }
+    code { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:.9em; background:#eaf0f3; padding:2px 4px; border-radius:3px; overflow-wrap:anywhere; }
+    td code { font-size:12px; }
+    pre { margin:0; overflow:auto; white-space:pre; padding:21px; color:#e8f0f5; background:#152b38; font:12px/1.8 ui-monospace,SFMono-Regular,Consolas,monospace; tab-size:2; }
+    pre code { color:inherit; padding:0; background:none; font:inherit; overflow-wrap:normal; }
+    .code-block { border-radius:7px; overflow:hidden; margin:16px 0; min-width:0; }
+    .code-head { background:#203b4a; color:#b7ccd7; display:flex; justify-content:space-between; align-items:center; padding:9px 14px; font:11px ui-monospace,monospace; }
+    .copy { color:#d5e8ed; border:1px solid #617b89; background:none; border-radius:4px; font:11px system-ui,sans-serif; padding:3px 9px; }
+    .toolbar { display:flex; gap:12px; align-items:end; flex-wrap:wrap; background:white; border:1px solid var(--line); border-radius:8px; padding:16px; margin-top:20px; }
+    .toolbar label { display:block; font-size:11px; color:var(--muted); font-weight:700; margin-bottom:5px; }
+    .search-field { flex:1; min-width:180px; }
+    input,select { width:100%; border:1px solid #b9cbd4; border-radius:5px; background:white; color:var(--ink); padding:9px 11px; font-size:13px; }
+    .filter-field { min-width:155px; }
+    .result-count { font-size:12px; color:var(--muted); margin:12px 0; }
+    .command-table { min-width:720px; table-layout:fixed; }
+    .command-table th:nth-child(1) { width:15%; }
+    .command-table th:nth-child(2) { width:37%; }
+    .command-table th:nth-child(3) { width:48%; }
+    .command-table td code.payload { display:block; white-space:pre-wrap; overflow-wrap:anywhere; padding:7px; font-size:11px; font-weight:400; }
+    .tag { display:inline-block; font-size:10px; font-weight:650; border-radius:4px; padding:2px 6px; margin-top:6px; color:#245c59; background:#e3f1ed; }
+    .tag.limited { color:#804317; background:#fff0df; }
+    .tag.event { color:#5b4c84; background:#eee9f7; }
+    details { background:white; border:1px solid var(--line); border-radius:7px; margin:12px 0; padding:0 20px; }
+    summary { cursor:pointer; font-weight:650; padding:16px 0; font-size:14px; }
+    details > div { padding-bottom:10px; }
+    ul,ol { padding-left:23px; }
+    li { padding-left:3px; margin:7px 0; }
+    .source { color:var(--muted); font-size:11px; margin-top:16px; }
+    .small { font-size:12px; color:var(--muted); }
+    .empty { padding:25px; text-align:center; color:var(--muted); background:white; border:1px dashed var(--line); }
+    [hidden] { display:none !important; }
+    footer { border-top:1px solid var(--line); margin-top:40px; padding-top:20px; color:var(--muted); font-size:11px; }
+    .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    @media (min-width:1600px) { main { margin-right:auto; } }
+    @media (max-width:1120px) { :root { --nav:218px; } main { padding:32px; } .hero { padding:29px; } .flow { grid-template-columns:repeat(2,minmax(0,1fr)); } .flow div:nth-child(2)::after { content:none; } }
+    @media (max-width:760px) { .sidebar { position:static; width:auto; padding:20px; border-right:0; border-bottom:1px solid var(--line); } .edition { margin:6px 0 14px; } .nav-label,.nav-footer { display:none; } nav { display:flex; gap:4px; overflow:auto; } nav a { flex:0 0 auto; font-size:12px; padding:6px 10px; } nav .num { display:none; } main { margin:0; padding:23px 18px; } .topline { align-items:start; margin-bottom:20px; } .hero { padding:24px; } h1 { letter-spacing:-1px; } .grid { grid-template-columns:1fr; } .stats { gap:12px; } .stats strong { font-size:15px; } .stats span { font-size:11px; } section { margin-top:37px; } h2 { font-size:22px; } }
+    @media (max-width:400px) { .hero { padding:20px; } .topline { flex-direction:column; } .stats { grid-template-columns:1fr; } .flow { grid-template-columns:1fr; } .flow div::after { display:none; } }
+    @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+    @media print { @page { margin:15mm; } body { background:white; font-size:10pt; } .sidebar,.topline,.toolbar,.copy,.skip,.no-print { display:none !important; } main { margin:0; padding:0; max-width:none; } .hero { padding:20px; } h1 { font-size:29pt; } h2 { font-size:18pt; } section { margin-top:28px; } .grid { display:block; } .card { margin:10px 0; } .flow { grid-template-columns:repeat(4,1fr); } .card,.note,.flow,.code-block { break-inside:avoid; } h2,h3,summary { break-after:avoid; } tr { break-inside:avoid; } .table-wrap { overflow:visible; } table,.command-table { table-layout:auto; min-width:0; font-size:9pt; } td,th { padding:8px; } td code { font-size:8pt; } pre { white-space:pre-wrap; overflow-wrap:anywhere; color:#172b3a; background:#f0f4f6; font-size:8pt; } .code-head { color:#172b3a; background:#e2ebef; } .command-table tr[hidden] { display:table-row !important; } a { color:inherit; } .result-count,.empty { display:none; } }
+
+    /* Compact reference layout. */
+    .hero { padding:24px 28px; }
+    h1 { font-size:clamp(27px,3vw,36px); letter-spacing:-1px; margin-bottom:10px; }
+    section { margin-top:32px; }
+    td { padding:10px 13px; }
+    .edition { margin-bottom:20px; }
+  </style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<aside class="sidebar" aria-label="Reference navigation">
+  <div class="brand"><span class="mark" aria-hidden="true">N</span> NEXTWAVES</div>
+  <p class="edition">NHR10-C / API &amp; SDK</p>
+  <div class="manual-search no-print" id="manual-search-controls" hidden><label for="manual-search">Search reference</label><input type="search" id="manual-search" placeholder="API, SDK, batch, OTA…" autocomplete="off" aria-controls="manual-results"><p id="manual-search-count" class="small" role="status" hidden></p><ul id="manual-results" class="manual-results" hidden></ul></div>
+  <nav aria-label="Contents"><a href="#sdk"><span class="num">01</span>SDK quick start</a>
+<a href="#connection"><span class="num">02</span>BLE connection</a>
+<a href="#commands"><span class="num">03</span>BLE API</a>
+<a href="#workflows"><span class="num">04</span>Call sequences</a>
+<a href="#data"><span class="num">05</span>Events & parsers</a>
+<a href="#firmware"><span class="num">06</span>Firmware update</a></nav>
+</aside>
+<main id="main">
+  <div class="topline"><span class="breadcrumb">Integration reference</span><div class="actions"><a class="button" href="/integration-manual/api-reference.json" id="download-reference" data-reference-link download>API JSON</a><button class="button" id="print-button" type="button" hidden>Print / Save PDF</button></div></div>
+  <header class="hero"><h1>NHR10-C API &amp; SDK</h1><p class="lead">Connect → sync → call API → handle device replies.</p><p class="small">BLE RFID · Android / iOS / Web · REV-C · Protocol 1</p></header>
+<section id="sdk" aria-labelledby="sdk-title"><div class="section-title"><span class="section-number">01</span><h2 id="sdk-title">SDK quick start</h2></div>
+
+<p>Use <code>services/bleService.ts</code> in this TypeScript project. It is a source client, not a published npm or Android/iOS SDK. Native apps implement the same <a href="#connection">BLE contract</a>.</p>
+<div class="code-block"><div class="code-head"><span>TypeScript · minimal connection and scan</span></div><pre><code>import { bleService } from './services/bleService';
+import { parseNhrbFile } from './utils/nhrbParser';
+
+// Register once; route events to your application state here.
+bleService.setCallbacks(
+  data =&gt; console.log('RX', data),
+  (message, type) =&gt; console.log(type, message),
+  (event, payload) =&gt; {
+    if (event === 'complete') {
+      const bytes = payload instanceof Uint8Array
+        ? payload : new Uint8Array(payload);
+      console.log(parseNhrbFile(bytes).epcs);
+    }
+  },
+  (status, reason) =&gt; console.log(status, reason),
+);
+
+// Bind each function to its UI action; handle rejected promises.
+async function connect() {
+  await bleService.connect();     // Call from a user gesture.
+  await bleService.getSettings(); // Enable controls after sync.
+}
+async function start() { await bleService.startScan(); }
+async function stop() { await bleService.stopScan(); }
+function disconnect() { bleService.disconnect(); }</code></pre></div>
+<p class="note"><strong>Completion:</strong> action/SET promises confirm delivery. Settings/telemetry GET helpers wait for matching replies (3 s) and return <code>Promise&lt;void&gt;</code>; read values from <code>onData</code>. <code>getDeviceInfo()</code> only sends DI. The singleton has one callback set.</p>
+<div class="table-wrap"><table><thead><tr><th>Task</th><th>SDK calls</th></tr></thead><tbody><tr><td>Scan / locate</td><td><code>startScan()</code> → <code>stopScan()</code>; <code>locateTag(epc)</code> → <code>stopScan()</code>.</td></tr>
+<tr><td>Batch / download</td><td><code>startBatch()</code> → <code>stopBatch()</code> → wait saved → <code>requestFileTransfer()</code>.</td></tr>
+<tr><td>Write tag</td><td><code>writeEpc(targetEpc,newEpc,password?)</code>; <code>writeData(epc,mem,ptr,data,password?)</code>. On mix.1 use only <code>00000000</code>.</td></tr>
+<tr><td>Settings</td><td><code>setPower(dbm)</code>, <code>setLinkProfile(profile)</code>, <code>setQSession(q,session)</code>, <code>setQueryParam(intervalMs,dwellRaw,append)</code>, <code>setTagFocus(enable)</code>, <code>setRegion(region,save=true)</code>. SET → ACK → GET verification.</td></tr>
+<tr><td>Device / telemetry</td><td><code>getDeviceIdentity()</code>; <code>getConfiguredDeviceName()</code> / <code>setConfiguredDeviceName(name)</code>; <code>getBattery()</code>; <code>getTemperature()</code>.</td></tr></tbody></table></div>
+<details><summary>All BLE method signatures</summary><div><table id="ble-methods"><caption class="sr-only">All public BLEService methods</caption><thead><tr><th>Area</th><th>Methods / signatures</th></tr></thead><tbody>
+        <tr><td>Callbacks and session</td><td><code>setCallbacks(onData,onLog,onFileTransfer,onConnectionStatus?)</code>; <code>connect()</code>; <code>disconnect()</code>; <code>getDeviceName()</code>; <code>getDeviceIdentity()</code>; <code>isIntentionalUnpairPending()</code>; <code>recoverFromUnexpectedLinkTimeout(reason?)</code>.</td></tr>
+        <tr><td>Identity and telemetry</td><td><code>getDeviceInfo()</code>; <code>getConfiguredDeviceName()</code>; <code>setConfiguredDeviceName(name)</code>; <code>getInfo()</code>; <code>getBattery()</code>; <code>getTemperature()</code>.</td></tr>
+        <tr><td>RF settings</td><td><code>getPower()</code>; <code>setPower(dbm)</code>; <code>getProfile()</code>; <code>setLinkProfile(profile)</code>; <code>setBaseband(profile,q,session,target=0)</code>; <code>getQSession()</code>; <code>setQSession(q,session)</code>; <code>getQueryParam()</code>; <code>setQueryParam(intervalMs,dwellRaw,append)</code>; <code>getTagFocus()</code>; <code>setTagFocus(enable)</code>; <code>saveTagFocus(enable)</code>; <code>getRegion()</code>; <code>setRegion(region,save=true)</code>; <code>setCustomRegion(startKHz,count,space125KHz,save=true)</code>; <code>saveConfig()</code>; <code>getSettings()</code>, <code>exchange(command)</code> waits for the matching FF01 reply.</td></tr>
+        <tr><td>Inventory and files</td><td><code>startScan()</code>; <code>stopScan()</code>; <code>startBatch()</code>; <code>stopBatch()</code>; <code>locateTag(epc)</code>; <code>suspendLiveTags()</code>; <code>resumeLiveTags()</code>; <code>requestFileTransfer()</code>.</td></tr>
+        <tr><td>Writes and diagnostics</td><td><code>writeEpc(targetEpc,newEpc,password="00000000")</code>; <code>writeData(epc,mem,ptr,data,password="00000000")</code>; <code>showPopup(content,time,beep)</code>; <code>sendCommand(command)</code>.</td></tr>
+        <tr><td>OTA lease</td><td><code>isUpdating()</code>; <code>acquireOtaSession()</code> → device, canonicalId, <code>getServer()</code>, one-time <code>release(resume)</code>.</td></tr>
+      </tbody></table><p class="small">Internal/legacy helpers may have firmware limits; see the command table. Full exported types and signatures: <a href="/integration-manual/api-reference.json" data-reference-link download>API JSON</a>.</p></div></details>
+<p class="small">React integration: <code>useRFIDConnection</code>, <code>useScanLogic</code>, <code>useLocateLogic</code>, <code>useSettingsActions</code>, <code>useFileTransfer</code>. Follow their coordination in <code>App.tsx</code>.</p>
+</section>
+<section id="connection" aria-labelledby="connection-title"><div class="section-title"><span class="section-number">02</span><h2 id="connection-title">BLE connection</h2></div>
+
+<p>RFID APIs are UTF-8 JSON over GATT. Web: HTTPS/localhost + Web Bluetooth. Android: <code>BluetoothGatt</code>. iOS: <code>Core Bluetooth</code>.</p>
+<div class="table-wrap"><table><caption class="sr-only">RFID Bluetooth service and characteristics</caption><thead><tr><th>Endpoint</th><th>UUID</th><th>Use</th></tr></thead><tbody>
+      <tr><td>RFID service</td><td><code>000000ff-0000-1000-8000-00805f9b34fb</code></td><td>Primary custom service, 0x00FF.</td></tr>
+      <tr><td>FF01</td><td><code>0000ff01-0000-1000-8000-00805f9b34fb</code></td><td>Write JSON commands; receive JSON and binary live-tag notifications.</td></tr>
+      <tr><td>FF02</td><td><code>0000ff02-0000-1000-8000-00805f9b34fb</code></td><td>Write literal UTF-8 <code>send_file</code>.</td></tr>
+      <tr><td>FF03</td><td><code>0000ff03-0000-1000-8000-00805f9b34fb</code></td><td>Subscribe to framed batch-file data and busy/error replies.</td></tr>
+    </tbody></table></div>
+<ol><li>Discover the RFID service (legacy name prefixes: <code>NHR10-</code>, <code>NHR-10</code>, <code>Nextwaves</code>), connect, and subscribe to FF01.</li>
+<li>Send DI. Require <code>val:"NHR-10"</code> and canonical ID <code>NHR10-</code> + 12 hex digits; verify the 6-digit display suffix when supplied. Keep the ID separate from the BLE name.</li>
+<li>Sync sequentially: <code>GDN → [GSSTAT on compatible builds] → GRI → GB → GT → GP → GLP → GQS → GQP → GTF → GF</code>. If an offline Batch is active, read GB and leave RF settings until SAVE. After normal sync, probe GCAP and, for mix.1, GMIX.</li></ol>
+<p><strong>Queue:</strong> one GATT operation at a time; FF01 writes ≥85 ms apart. Register reply handlers before writing. Match <code>cmd</code> and session; on ambiguous GET timeout, retire the session. Send each JSON command whole; reject requests exceeding the validated write limit.</p>
+<details><summary>Native transport and reconnect</summary><div>
+<ul><li>Android: request Bluetooth scan/connect permissions, discover characteristics, enable notifications and write CCCD; await descriptor completion before DI.</li>
+<li>iOS: configure Bluetooth usage permission; <code>setNotifyValue(true)</code>, then wait for notification-state confirmation. Use <code>writeValue(..., .withResponse)</code>.</li>
+<li>Check actual negotiated write limits. ATT write completion confirms delivery; FF01 confirms command outcome.</li>
+<li>Unexpected disconnect: cancel pending work; retry after 0.5 / 1 / 2 / 4 / 8 s, then verify identity and sync. Explicit disconnect or UQ disables reconnect. Never replay tag writes automatically.</li></ul>
+</div></details>
+</section>
+<section id="commands" aria-labelledby="commands-title"><div class="section-title"><span class="section-number">03</span><h2 id="commands-title">BLE API reference</h2></div>
+
+<p class="intro">FF01 unless marked FF02. Payloads are examples; limited/unsupported rows describe current firmware constraints.</p>
+<div class="toolbar" id="command-controls" hidden=""><div class="search-field"><label for="command-search">Find a command, field or behavior</label><input id="command-search" type="search" placeholder="Try GP, battery, unsupported, write…" autocomplete="off"></div><div class="filter-field"><label for="command-group">Category</label><select id="command-group"><option value="all">All categories</option><option value="identity">Identity &amp; telemetry</option><option value="inventory">Inventory &amp; locate</option><option value="settings">RF &amp; settings</option><option value="write">Tag writes</option><option value="system">System &amp; file</option></select></div><button class="button" id="clear-search" type="button">Reset</button></div>
+<p class="result-count" id="command-count" aria-live="polite">All commands shown.</p>
+<div class="table-wrap"><table class="command-table" id="command-table"><caption class="sr-only">Searchable BLE requests, device events and response contracts</caption><thead><tr><th>Command</th><th>Example request / event</th><th>Response &amp; semantics</th></tr></thead><tbody>
+      <tr data-group="identity"><td><code>FCT</code><br><span class="tag">Factory</span></td><td><code class="payload">{"cmd":"FCT"}</code></td><td>Only the A01 factory build is probed. A lab build must be returned to NORMAL outside this controller.</td></tr>
+      <tr data-group="inventory"><td><code>GCAP</code><br><span class="tag">Capability</span></td><td><code class="payload">{"cmd":"GCAP"}</code></td><td>On compatible session builds require the corresponding numeric feature flags before SCN, stop goals, TID or RD. Older EPC clients need none of these requests.</td></tr>
+      <tr data-group="inventory"><td><code>GMIX</code><br><span class="tag">Capability</span></td><td><code class="payload">{"cmd":"GMIX"}</code></td><td>On mix.1 require mixed=1, words=8 and banks 2 and 3. A missing capability never starts a substitute operation.</td></tr>
+      <tr data-group="inventory"><td><code>GSSTAT / GMASK</code><br><span class="tag">Read</span></td><td><code class="payload">{"cmd":"GSSTAT"}
+{"cmd":"GMASK"}</code></td><td>Read current state and mode. Reconnect to a running Batch without restarting it. Wait for terminal SAVE before fetching settings and the file. Check the EPC mask while idle.</td></tr>
+      <tr data-group="inventory"><td><code>SCN</code><br><span class="tag">Optional</span></td><td><code class="payload">{"cmd":"SCN","mode":"live","duration_ms":5000}
+{"cmd":"SCN","mode":"batch","max_epcs":25}
+{"cmd":"SCN","mode":"tid","ptr":0,"words":6,"duration_ms":4000}
+{"cmd":"SCN","mode":"mixed","mem":2,"ptr":0,"words":6,"duration_ms":4000}</code></td><td>Live and Batch accept optional prefix (1–16 hex bytes), power, q, session, tf and goal limits. First goal wins. Batch replaces the latest file when saved. Advanced TID and mixed are Live-only with 1–8 words. Use mem 2 for TID or 3 for User in mixed. Wait for X or XB after the start reply.</td></tr>
+      <tr data-group="inventory"><td><code>GTID</code><br><span class="tag">Read</span></td><td><code class="payload">{"cmd":"GTID"}</code></td><td>After a TID or mixed scan wait for X, then idle via GSSTAT, then mode=epc and words=0 via GTID. Check state before retrying a timed-out start.</td></tr>
+      <tr data-group="inventory"><td><code>RD</code><br><span class="tag">Read</span></td><td><code class="payload">{"cmd":"RD","epc":"E20000112233445566778899","mem":2,"ptr":0,"words":6}</code></td><td>Target a full, unique EPC. Read 1–16 words within the first 256 words of bank 1 (EPC), 2 (TID) or 3 (User). Match the response to the whole request and check data length. Reserved memory is unavailable.</td></tr>
+      <tr data-group="inventory"><td><code>tid_tags / mixed_tags / gen2_invalid</code><br><span class="tag">Local events</span></td><td>Receive only</td><td>Local callback names for validated NH 01 02 (TID), NH 01 03 (EPC + memory) and rejected binary frames. No JSON request. Group mixed reports by both EPC and memory value. Sequence gaps require review. Keep these streams separate from EPC results and NHRB.</td></tr>
+      <tr data-group="settings"><td><code>GRP</code><br><span class="tag">Read</span></td><td><code class="payload">{"cmd":"GRP"}</code></td><td>Read profile,q,session,target as a comma-separated val. Use this readback to verify the full SRP transaction.</td></tr>
+      <tr data-group="identity"><td><code>DI</code><br><span class="tag">Read</span></td><td><code class="payload">{"cmd":"DI"}</code></td><td>Identity: <code>id</code>, <code>display_id</code>, <code>val:"NHR-10"</code>, <code>fw</code>, <code>hw</code>. Validate before enabling operations.</td></tr>
+      <tr data-group="identity"><td><code>GDN</code><br><span class="tag">Read</span></td><td><code class="payload">{"cmd":"GDN"}</code></td><td>Reply: <code>{"cmd":"GDN","val":"HANDHELD A"}</code>. Configured BLE name.</td></tr>
+      <tr data-group="identity"><td><code>SDN</code><br><span class="tag">Write</span></td><td><code class="payload">{"cmd":"SDN","val":"HANDHELD A"}</code></td><td>Name: 1–14 UTF-8 bytes; reject invalid Unicode and control characters. Wait for <code>status:"ok"</code>, then verify with GDN.</td></tr>
+      <tr data-group="identity"><td><code>GRI</code><br><span class="tag">Read</span></td><td><code class="payload">{"cmd":"GRI"}</code></td><td><code>ver</code> = UHF module firmware. <code>DI.fw</code> = application firmware.</td></tr>
+      <tr data-group="identity"><td><code>GB</code><br><span class="tag">Read</span></td><td><code class="payload">{"cmd":"GB"}</code></td><td>Battery fields: <code>voltage</code>, <code>battery_mv</code>, <code>level</code>, <code>valid</code>, <code>state</code>. See <a href="#battery-data">units and validity</a>.</td></tr>
+      <tr data-group="identity"><td><code>GT</code><br><span class="tag">Read</span></td><td><code class="payload">{"cmd":"GT"}</code></td><td>Reply: <code>{"cmd":"GT","val":32}</code>; temperature in °C. May reject while RF is busy.</td></tr>
+      <tr data-group="inventory"><td><code>S</code><br><span class="tag">Action</span></td><td><code class="payload">{"cmd":"S"}</code></td><td>Start live inventory; receive <code>live_tags</code>.</td></tr>
+      <tr data-group="inventory"><td><code>X</code><br><span class="tag">Action</span></td><td><code class="payload">{"cmd":"X"}</code></td><td>Stop inventory or locate. Ignore late tag packets after stopping.</td></tr>
+      <tr data-group="inventory"><td><code>SB</code><br><span class="tag">Action</span></td><td><code class="payload">{"cmd":"SB"}</code></td><td>Start inventory stored on the reader; suspend live-tag delivery.</td></tr>
+      <tr data-group="inventory"><td><code>XB</code><br><span class="tag">Action</span></td><td><code class="payload">{"cmd":"XB"}</code></td><td>Stop batch and save. Wait for <code>SAVE</code> / <code>mode:"batch"</code> / <code>state:"saved"</code> before fetching.</td></tr>
+      <tr data-group="inventory"><td><code>F</code><br><span class="tag">Action</span></td><td><code class="payload">{"cmd":"F","val":"E20000112233445566778899"}</code></td><td>Reply: <code>cmd:"F", epc, rssi</code>. <code>-100</code> = lost; expire stale signal after 2.5 s. Nonnegative RSSI uses reader units.</td></tr>
+      <tr data-group="inventory"><td><code>live_tags</code><br><span class="tag event">RX event</span></td><td><code class="payload">{"cmd":"live_tags","seq":42,"d":[["E20000112233445566778899",-52,2,17]]}</code></td><td><code>d</code> tuples: <code>[EPC, RSSI, countDelta, totalCount]</code>. JSON or NH binary; aggregate by EPC.</td></tr>
+      <tr data-group="inventory"><td><code>live_tag</code><br><span class="tag limited">Legacy RX</span></td><td>Legacy notification name; no request helper.</td><td>Legacy RX only; no complete aggregation path. Use <code>live_tags</code> or NH.</td></tr>
+      <tr data-group="settings"><td><code>GCFG</code><br><span class="tag limited">Legacy RX</span></td><td>Legacy configuration response/error name; no direct request helper.</td><td>Legacy settings-error reply. Successful readings still require GQS, GQP or GTF.</td></tr>
+      <tr data-group="settings"><td><code>GP / SP</code><br><span class="tag">Read / write</span></td><td><code class="payload">{"cmd":"GP"}
+{"cmd":"SP","val":20}</code></td><td><code>GP.val</code>: dBm, parser range 0–33; respect device limits. Apply SP, then verify GP.</td></tr>
+      <tr data-group="settings"><td><code>GLP / SLP</code><br><span class="tag">Read / write</span></td><td><code class="payload">{"cmd":"GLP"}
+{"cmd":"SLP","val":13}</code></td><td><code>GLP.val</code>: six-bit profile ID. The EX10 Format 1 selector lists 1, 3, 5, 7, 11, 12, 13, 15, 50, 51, 52 and 53. Preview BLF, encoding and Tari before Apply. SLP persists. Verify the result with GLP. Keep extended IDs out of six-bit writes.</td></tr>
+      <tr data-group="settings"><td><code>GQS / SQS</code><br><span class="tag">Read / write</span></td><td><code class="payload">{"cmd":"GQS"}
+{"cmd":"SQS","val":"4,1"}</code></td><td>Reply: <code>q</code> 0–15, <code>session</code> 0–3 or 255 (Auto) on mix.1. SET string: <code>q,session</code>. Persists; verify GQS.</td></tr>
+      <tr data-group="settings"><td><code>GQP / SQP</code><br><span class="tag">Read / write</span></td><td><code class="payload">{"cmd":"GQP"}
+{"cmd":"SQP","val":"50,150,0"}</code></td><td>SET: <code>intervalMs,dwellRaw,append</code>. Reply: <code>interval,dwell,times</code> (or <code>append</code>). Ranges: 0–2550 / 0–255 / 0–255. Dwell unit: 100 ms. Persists; verify GQP.</td></tr>
+      <tr data-group="settings"><td><code>SRP</code><br><span class="tag">Write</span></td><td><code class="payload">{"cmd":"SRP","val":"13,4,1,0"}</code></td><td>Combined <code>profile,q,session,target</code>. Verify all four fields with GRP on mix.1.</td></tr>
+      <tr data-group="settings"><td><code>GTF / TF</code><br><span class="tag">Read / write</span></td><td><code class="payload">{"cmd":"GTF"}
+{"cmd":"TF","val":1}</code></td><td><code>GTF.val</code>: 0/1. TF is temporary; verify with GTF. A status-only ACK is not a reading.</td></tr>
+      <tr data-group="settings"><td><code>STF</code><br><span class="tag">Write</span></td><td><code class="payload">{"cmd":"STF","val":1}</code></td><td>Persist Tag Focus: 0/1. Verify with GTF.</td></tr>
+      <tr data-group="settings"><td><code>GF / SF</code><br><span class="tag limited">Limited</span></td><td><code class="payload">{"cmd":"GF"}
+{"cmd":"SF","val":"VN","save":true}
+{"cmd":"GF","mode":"native"}
+{"cmd":"SF","mode":"native","band":27,"min_ch":0,"max_ch":7,"save":false}</code></td><td>On mix.1 use GF mode native for channel readback. SF accepts 28 ZK profiles with optional min_ch/max_ch and a save flag. Check GRI type and channel limits. Legacy firmware may reject a region or return <code>unsupported_region</code>.</td></tr>
+      <tr data-group="settings"><td><code>SF custom</code><br><span class="tag limited">Restricted</span></td><td><code class="payload">{"cmd":"SF","mode":"custom","start_khz":918750,"count":8,"space_125khz":4,"save":false}</code></td><td>For EX10 2.8 type 113 select consecutive VN channels from 918750 to 922250 kHz at 500 kHz steps. Native readback can show VN. Other grids remain blocked on this module.</td></tr>
+      <tr data-group="settings"><td><code>BZ</code><br><span class="tag limited">Client handler</span></td><td><code class="payload">{"cmd":"BZ","val":"on"}</code></td><td>Client sends on/off. Firmware ACK and persistence are unconfirmed.</td></tr>
+      <tr data-group="settings"><td><code>TID / STID</code><br><span class="tag limited">Client handlers</span></td><td><code class="payload">{"cmd":"TID","val":1}
+{"cmd":"STID","val":1}</code></td><td>Historical switches. Use GTID and a timed SCN on mix.1.</td></tr>
+      <tr data-group="write"><td><code>WE</code><br><span class="tag">Tag write</span></td><td><code class="payload">{"cmd":"WE","epc":"E20000112233445566778899","new":"E200001122334455667788AA","pwd":"00000000"}</code></td><td>Replace selected EPC; require <code>WE</code> + <code>status:"ok"</code> within 10 s. Empty <code>epc</code> = quick write: isolate one target tag.</td></tr>
+      <tr data-group="write"><td><code>WD</code><br><span class="tag">Tag write</span></td><td><code class="payload">{"cmd":"WD","epc":"E20000112233445566778899","mem":3,"ptr":0,"data":"AABBCCDD","pwd":"00000000"}</code></td><td>Memory: 0 reserved / 1 EPC / 2 TID / 3 user; <code>ptr</code> in 16-bit words. Require <code>WD</code> + <code>status:"ok"</code> within 10 s. Writability depends on tag.</td></tr>
+      <tr data-group="system"><td><code>POPUP</code><br><span class="tag">Action</span></td><td><code class="payload">{"cmd":"POPUP","content":"Reader test","time":2000,"beep":true}</code></td><td>Display/beep test. Content truncated to 15 JS code units; <code>time</code> in ms (UI: 100–10000).</td></tr>
+      <tr data-group="system"><td><code>SAVE</code><br><span class="tag limited">Unsupported SET</span></td><td><code class="payload">{"cmd":"SAVE"}</code></td><td>Configuration SAVE returns <code>status:"err", code:"unsupported_command"</code>. Incoming SAVE with <code>mode:"batch"</code> reports file-save progress.</td></tr>
+      <tr data-group="system"><td><code>UQ / UA</code><br><span class="tag event">Unpair handshake</span></td><td><code class="payload">RX: {"cmd":"UQ","v":1}
+TX: {"cmd":"UA","v":1}</code></td><td>Reader requests unpair. Cancel queued work, disable reconnect, clear auto-connect state, send UA, then wait for disconnect.</td></tr>
+      <tr data-group="system"><td><code>send_file</code><br><span class="tag">FF02</span></td><td><code class="payload">send_file</code></td><td>Write literal UTF-8 to FF02 after subscribing to FF03. Busy: retry at 1200 ms, maximum 8 retries; validate NHRB on completion.</td></tr>
+    </tbody></table></div>
+<p class="empty" id="no-results" hidden>No matching commands.</p>
+<p class="small">Error replies retain <code>cmd</code>. Treat <code>status:err|error|failed</code> or <code>ok:false</code> as failure; retain the error <code>code</code>. Missing values are not zero.</p>
+</section>
+<section id="workflows" aria-labelledby="workflows-title"><div class="section-title"><span class="section-number">04</span><h2 id="workflows-title">Required call sequences</h2></div>
+
+<p>Allow one operation at a time: scan, locate, write, settings, batch save/file transfer or OTA. Cancel pending work on disconnect and ignore old-session callbacks.</p>
+<div class="table-wrap"><table><thead><tr><th>Operation</th><th>Sequence / success condition</th></tr></thead><tbody><tr><td>Live scan</td><td><code>S → live_tags → X</code>. Aggregate by EPC; clear the active receiver when stopped.</td></tr>
+<tr><td>Locate</td><td><code>F(val=EPC) → F(epc,rssi) → X</code>. Normalize EPC to uppercase hex in complete 16-bit words; ignore replies for another target.</td></tr>
+<tr><td>Settings</td><td>SET → ACK (1.5 s) → GET → compare all expected fields (5 s). Missing ACK alone may fall through to GET; explicit errors stop the transaction. Use <code>useSettingsActions</code>.</td></tr>
+<tr><td>Write</td><td>Validate hex data in groups of 4 characters and an 8-hex password; confirm target → WE/WD → matching <code>status:"ok"</code> (10 s). On timeout, reconnect/rescan before retrying. No generic read-memory API is supplied.</td></tr>
+<tr><td>Batch</td><td><code>SB → XB → SAVE(mode=batch,state=saved) → send_file</code>. Handle <code>saving</code>, <code>save_failed</code> and busy explicitly; a timer alone is not save confirmation.</td></tr></tbody></table></div>
+<div class="code-block"><div class="code-head"><span>Batch save event · example</span></div><pre><code>{"cmd":"SAVE","mode":"batch","state":"saved",
+ "progress":100,"written":100,"total":100}</code></pre></div>
+<p class="small">SLP/SQS/SQP persist directly. TF is temporary; STF persists. General configuration SAVE is unsupported.</p>
+</section>
+<section id="data" aria-labelledby="data-title"><div class="section-title"><span class="section-number">05</span><h2 id="data-title">Events and parsers</h2></div>
+
+<div class="table-wrap"><table><thead><tr><th>Callback</th><th>Payload</th></tr></thead><tbody><tr><td>onData(data)</td><td>Parsed FF01 JSON or normalized <code>{cmd:"live_tags",seq,d:[[epc,rssi,delta,total]]}</code>.</td></tr>
+<tr><td>onFileTransfer(event,payload)</td><td><code>request | start | progress | complete | busy | error</code>. Progress: percent; complete: file bytes → <code>parseNhrbFile(bytes)</code> → <code>{header,epcs}</code>.</td></tr>
+<tr><td>onConnectionStatus(status,reason?)</td><td><code>disconnected | connecting | connected | updating | error</code>. Wait for settings sync before enabling operations.</td></tr>
+<tr><td>onLog(message,type)</td><td><code>info | error | rx | tx</code>.</td></tr></tbody></table></div>
+<p id="battery-data"><strong>Battery:</strong> use <code>parseBatterySnapshot(data)</code> in <code>utils/battery.ts</code>. <code>voltage</code> = FETOUT mV; <code>battery_mv</code> = battery mV. Use <code>level</code> (0–100) only with valid telemetry; keep stale/invalid readings unavailable. <code>vbus/pd_v</code>: mV; <code>ibat/pd_i</code>: mA.</p>
+<details><summary>Native decoder: FF01 live tags and FF03 batch file</summary><div>
+<p>FF01 starts with <code>{</code> for one complete UTF-8 JSON object, or <code>NH</code> for binary. Multibyte fields below are little-endian.</p>
+<div class="code-block"><div class="code-head"><span>NH frame · version 1</span></div><pre><code>Offset  Size  Field
+0       2     "NH"
+2       1     version = 1
+3       1     type = 1
+4       4     sequence uint32
+8       1     item count
+9       ...   repeated: epcLen uint8, EPC bytes, RSSI int8,
+                       countDelta uint16, totalCount uint32</code></pre></div>
+<p>FF03: 2-byte header <code>0xFFFF</code> = START, sequence number = DATA, <code>0xFFFE</code> = EOF. START JSON supplies <code>format:"NHRB",version:1,size,chunks</code>. Assemble DATA by sequence; verify chunk count, size and CRC. The existing client detects LE/BE sequence compatibility. Unframed JSON may report busy/error.</p>
+<div class="code-block"><div class="code-head"><span>NHRB file · version 1</span></div><pre><code>Offset  Size  Field
+0       4     "NHRB"
+4..7    4     version=1, headerSize=32, format=1, recordSize=17
+8       4     recordCount uint32
+12      4     payloadBytes uint32 = recordCount * 17
+16      4     payloadCRC32 uint32
+20      4     Unix timestamp uint32 (seconds)
+24      1     maxEpcLen = 16
+25..31  7     unused by parser
+32      ...   records: length uint8 (1..16), EPC storage 16 bytes
+
+Exact file length = 32 + payloadBytes.
+CRC32: reflected 0xEDB88320; initial/final XOR 0xFFFFFFFF.</code></pre></div>
+<p class="small">Implement bounded transfer timeout/cancellation in native adapters. Source parsers: <code>services/bleService.ts</code>, <code>utils/nhrbParser.ts</code>.</p>
+</div></details>
+</section>
+<section id="firmware" aria-labelledby="firmware-title"><div class="section-title"><span class="section-number">06</span><h2 id="firmware-title">Firmware update · optional</h2></div>
+
+<p>Target: <code>NHR10-C / REV-C / protocol 1</code>. Use <code>FirmwareUpdateService</code> (<code>services/firmwareUpdateService.ts</code>) or <code>useFirmwareUpdate</code> for React. Accept validated <code>.nhrota</code> packages.</p>
+<div class="table-wrap"><table><thead><tr><th>API</th><th>Contract</th></tr></thead><tbody><tr><td><code>parsePackage(bytes,name?)</code></td><td><code>services/otaPackage.ts</code>; validates manifest, SHA-256, size and application descriptor. Returns <code>Promise&lt;OtaPackage&gt;</code>.</td></tr>
+<tr><td><code>prepare(pkg,kind,allowDowngrade,coordination)</code></td><td><code>kind:"ble"|"usb"</code>; coordination implements <code>assertIdle()</code>, <code>pause()</code>, <code>resume(connected)</code>. Wait for <code>snapshot().stage === "review"</code>.</td></tr>
+<tr><td><code>install()</code> / <code>cancel()</code></td><td>Call install after reviewing device/version. Cancel only when <code>snapshot().cancellable</code>.</td></tr>
+<tr><td><code>subscribe(listener)</code> / <code>snapshot()</code></td><td>Subscribe returns unsubscribe. Snapshot: stage, active, cancellable, percent, bytes, total, message. Success only at <code>stage:"confirmed"</code>; inspect failed/cancelled states.</td></tr></tbody></table></div>
+<p><strong>Update flow:</strong> idle → validate → prepare/review → install → reboot → confirm same ID + exact target version + <code>ready:true,pending:false</code>. Pause RFID/polling during OTA. Old firmware after reboot may indicate rollback.</p>
+<details><summary>Native OTA transport contract</summary><div>
+<div class="table-wrap"><table><caption class="sr-only">OTA GATT endpoints</caption><thead><tr><th>Endpoint</th><th>UUID</th><th>Role</th></tr></thead><tbody>
+      <tr><td>Service</td><td><code>4e485200-10c0-4a01-8a01-000000000001</code></td><td>OTA service.</td></tr><tr><td>Write</td><td><code>4e485201-10c0-4a01-8a01-000000000001</code></td><td>NU frames; write with response.</td></tr>
+      <tr><td>Status</td><td><code>4e485202-10c0-4a01-8a01-000000000001</code></td><td>Read durable 20-byte NS status.</td></tr><tr><td>Info</td><td><code>4e485203-10c0-4a01-8a01-000000000001</code></td><td>Read UTF-8 JSON OtaInfo.</td></tr>
+      <tr><td>ACK</td><td><code>4e485205-10c0-4a01-8a01-000000000001</code></td><td>Subscribe to NS acknowledgements. Older devices can fall back to durable status polling.</td></tr>
+    </tbody></table></div>
+<div class="code-block"><div class="code-head"><span>OTA v1 · little-endian fields</span></div><pre><code>NU request: "NU", version u8=1, operation u8,
+            sequence u32 (nonzero), offset u32, payload
+Operations: 1 MANIFEST, 2 BEGIN, 3 DATA, 4 FINISH, 5 ABORT
+NS status:  "NS", version u8=1, state u8, error u16,
+            source u8, reserved u8=0, sequence u32,
+            acceptedOffset u32, totalImageBytes u32 (20 bytes)
+Source: 0 none / 1 BLE / 2 USB
+States: 1 manifest / 2 data / 3 finished / 4 aborted (error 13)</code></pre></div>
+<p>Read Info/Status first; verify product, hw, project, protocol, identity, slot size and transport, with <code>ready:true,pending:false,charge_only:false</code>. Chunk the 108-byte manifest, BEGIN, then DATA, then FINISH. Native payload limit: <code>min(info.max_frame,validatedWriteLimit,512) − 12</code>.</p>
+<p>One DATA in flight; verify durable sequence/source/offset/total before advancing. Lost ACK → read Status; uncertain DATA → reconnect/restart, never blindly resend. BEGIN timeout: 130 s; other ACKs: 10 s. After FINISH, verify reboot even if its reply is lost; do not ABORT.</p>
+<p class="small">Implement <code>OtaTransport</code> from <code>services/otaProtocol.ts</code>: info, status, write, waitStatus, reconnect, close, disconnect. USB VID/PID: <code>303A:4020</code>; NX framing: <code>services/otaUsbTransport.ts</code>. Full package/USB details: <code>docs/firmware-upgrade.md</code>.</p>
+</div></details>
+<details><summary>Approved-release HTTP API</summary><div>
+<p>Set <code>VITE_FIRMWARE_RELEASE_URL</code>, then call <code>fetchApprovedRelease()</code> from <code>services/otaRelease.ts</code>. The endpoint must return:</p>
+<div class="code-block"><div class="code-head"><span>GET release URL · replace example values</span></div><pre><code>{
+  "schema": 1, "product": "NHR10-C", "hardware": "REV-C",
+  "version": "1.2.0",
+  "url": "https://firmware.example.com/NHR10-C-1.2.0.nhrota",
+  "package_sha256": "&lt;64 hex characters: whole-package SHA-256&gt;",
+  "size": 123456, "release_notes": "Optional notes"
+}</code></pre></div>
+<p>HTTPS + CORS; no embedded credentials or redirects. Size/hash/version must match the package. The release server is supplied by your team.</p>
+</div></details>
+</section>
+<footer>Source reference: <code>services/</code>, <code>hooks/</code>, <code>utils/</code>. API signatures and exported types are included in the JSON download.</footer>
+</main>
+<div class="sr-only" id="copy-status" role="status" aria-live="polite"></div>
+<script>
+  (() => {
+    'use strict';
+    if (location.protocol === 'file:') document.querySelectorAll('[data-reference-link]').forEach(link => { link.href = './api-reference.json'; });
+    const manualSearch = document.getElementById('manual-search');
+    const manualResults = document.getElementById('manual-results');
+    const manualCount = document.getElementById('manual-search-count');
+    const sectionIndex = Array.from(document.querySelectorAll('main > section')).map(section => ({ id: section.id, title: section.querySelector('h2').textContent, text: section.textContent.replace(/\s+/g, ' ').trim() }));
+    document.getElementById('manual-search-controls').hidden = false;
+    manualSearch.addEventListener('input', () => {
+      const query = manualSearch.value.trim().toLowerCase();
+      const words = query.split(/\s+/).filter(Boolean);
+      manualResults.replaceChildren();
+      manualResults.hidden = manualCount.hidden = !query;
+      if (!query) return;
+      const matches = sectionIndex.filter(section => words.every(word => section.text.toLowerCase().includes(word)));
+      manualCount.textContent = matches.length ? matches.length + ' matching sections' : 'No matching section. Try a shorter term.';
+      matches.forEach(section => {
+        const li = document.createElement('li'); const a = document.createElement('a'); const snippet = document.createElement('small');
+        a.href = '#' + section.id; a.textContent = section.title;
+        const start = Math.max(0, section.text.toLowerCase().indexOf(words[0]) - 25);
+        snippet.textContent = (start ? '…' : '') + section.text.slice(start, start + 115) + '…';
+        a.appendChild(snippet); li.appendChild(a); manualResults.appendChild(li);
+      });
+    });
+    const rows = Array.from(document.querySelectorAll('#command-table tbody tr'));
+    const search = document.getElementById('command-search');
+    const group = document.getElementById('command-group');
+    const count = document.getElementById('command-count');
+    const empty = document.getElementById('no-results');
+    document.getElementById('command-controls').hidden = false;
+    function filterCommands() {
+      const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      let visible = 0;
+      rows.forEach(row => {
+        const text = row.textContent.toLowerCase();
+        row.hidden = !((group.value === 'all' || row.dataset.group === group.value) && words.every(word => text.includes(word)));
+        if (!row.hidden) visible += 1;
+      });
+      count.textContent = visible + ' of ' + rows.length + ' command entries';
+      empty.hidden = visible !== 0;
+    }
+    search.addEventListener('input', filterCommands);
+    group.addEventListener('change', filterCommands);
+    document.getElementById('clear-search').addEventListener('click', () => { search.value = ''; group.value = 'all'; filterCommands(); search.focus(); });
+    filterCommands();
+    document.querySelectorAll('.code-block').forEach(block => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'copy'; button.textContent = 'Copy';
+      button.setAttribute('aria-label', 'Copy ' + block.querySelector('.code-head span').textContent);
+      block.querySelector('.code-head').appendChild(button);
+      button.addEventListener('click', async () => {
+        const code = block.querySelector('code');
+        try {
+          if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('Clipboard unavailable');
+          await navigator.clipboard.writeText(code.textContent);
+          button.textContent = 'Copied';
+          document.getElementById('copy-status').textContent = 'Code copied to clipboard.';
+        } catch {
+          const selection = window.getSelection(); const range = document.createRange();
+          range.selectNodeContents(code); selection.removeAllRanges(); selection.addRange(range);
+          button.textContent = 'Selected';
+          document.getElementById('copy-status').textContent = 'Code selected. Use Ctrl+C or your system copy command.';
+        }
+        setTimeout(() => { button.textContent = 'Copy'; }, 2200);
+      });
+    });
+    const printButton = document.getElementById('print-button');
+    printButton.hidden = false;
+    let previouslyClosed = [];
+    window.addEventListener('beforeprint', () => {
+      previouslyClosed = Array.from(document.querySelectorAll('details:not([open])'));
+      previouslyClosed.forEach(detail => { detail.open = true; });
+    });
+    window.addEventListener('afterprint', () => { previouslyClosed.forEach(detail => { detail.open = false; }); previouslyClosed = []; });
+    printButton.addEventListener('click', () => window.print());
+    if ('IntersectionObserver' in window) {
+      const links = Array.from(document.querySelectorAll('nav a'));
+      const observer = new IntersectionObserver(entries => {
+        for (const entry of entries) if (entry.isIntersecting) {
+          links.forEach(link => { if (link.hash === '#' + entry.target.id) link.setAttribute('aria-current', 'location'); else link.removeAttribute('aria-current'); });
+        }
+      }, { rootMargin:'0px 0px -65% 0px', threshold:0 });
+      document.querySelectorAll('main > section').forEach(section => observer.observe(section));
+    }
+  })();
+</script>
+</body>
+</html>

@@ -33,15 +33,15 @@ const parseRegionBand = (data: any): Settings['regionBand'] | null => {
   if (data.status === 'err') return null;
 
   const modeValue = String(data.mode ?? '').toLowerCase();
-  const mode = modeValue === 'template' || modeValue === 'custom' ? modeValue : 'unknown';
+  const mode = modeValue === 'template' || modeValue === 'custom' || modeValue === 'native' ? modeValue : 'unknown';
   const val = typeof data.val === 'string' && data.val.trim() ? data.val.trim().toUpperCase() : mode === 'custom' ? 'CUSTOM' : '';
   const startKHz = parseFiniteNumber(data.start_khz ?? data.start);
   const count = parseFiniteNumber(data.count);
   const space125KHz = parseFiniteNumber(data.space_125khz ?? data.space);
   const stepKHz = parseFiniteNumber(data.step_khz) ?? (space125KHz !== null ? space125KHz * 125 : null);
-  const freband = parseFiniteNumber(data.freband);
-  const min = parseFiniteNumber(data.min);
-  const max = parseFiniteNumber(data.max);
+  const freband = parseFiniteNumber(data.band ?? data.freband);
+  const min = parseFiniteNumber(data.min_ch ?? data.min);
+  const max = parseFiniteNumber(data.max_ch ?? data.max);
 
   if (!val && mode === 'unknown' && startKHz === null && count === null) {
     return null;
@@ -106,7 +106,7 @@ export const useRFIDConnection = () => {
     session: 1,
     scanParams: { interval: 0, dwell: 0, count: 0 },
     version: '',
-    moduleVersion: '',
+    moduleVersion: '', moduleType: undefined,
     temperature: 0,
     batterySnapshot: null,
     deviceInfo: '',
@@ -135,7 +135,9 @@ export const useRFIDConnection = () => {
       deviceName: '',
       deviceCanonicalId: '',
       version: '',
-      moduleVersion: '',
+      syncRevision: createSettingsSyncRevision(),
+      regionBand: undefined, target: undefined,
+      moduleVersion: '', moduleType: undefined,
     }));
   }, []);
 
@@ -201,6 +203,10 @@ export const useRFIDConnection = () => {
     markDeviceActivity(data.cmd);
 
     // 3. Settings Responses
+    if (data.cmd === 'FCT') {
+        setSettings(s => ({ ...s, fccMode: data.mode === 'NORMAL' ? 'NORMAL' : 'LAB' }));
+        return;
+    }
     if (data.cmd === 'DI') {
         const canonicalId = typeof data.id === 'string' && /^NHR10-[0-9A-F]{12}$/i.test(data.id.trim())
           ? data.id.trim().toUpperCase()
@@ -215,6 +221,7 @@ export const useRFIDConnection = () => {
                 ...s,
                 deviceInfo: s.deviceName || deviceName,
                 deviceCanonicalId: canonicalId,
+                fccMode: canonicalId === s.deviceCanonicalId && s.version === data.fw ? s.fccMode : undefined,
                 ...(typeof data.fw === 'string' && data.fw.trim() ? { version: data.fw.trim() } : {}),
             }));
         }
@@ -244,6 +251,7 @@ export const useRFIDConnection = () => {
         const power = parseFiniteNumber(data.power ?? data.pwr);
         setSettings(s => ({
             ...s,
+            ...(Number.isInteger(data.type) ? { moduleType: data.type } : {}),
             ...(typeof data.ver === 'string' && data.ver.trim() ? { moduleVersion: data.ver.trim() } : {}),
             ...(power !== null ? {
                 power,
@@ -258,6 +266,9 @@ export const useRFIDConnection = () => {
             markBatteryHeartbeat();
             setSettings(s => ({ ...s, batterySnapshot }));
         } else {
+            if (data.valid === false) {
+                setSettings(s => ({ ...s, batterySnapshot: s.batterySnapshot ? { ...s.batterySnapshot, stale: true } : null }));
+            }
             addLog('Ignored malformed GB battery response', 'error');
         }
     }
@@ -273,6 +284,13 @@ export const useRFIDConnection = () => {
         if (profile !== null) {
             setSettings(s => ({ ...s, linkProfile: profile, syncRevision: bumpSettingsSyncRevision(s, 'linkProfile') }));
         }
+    }
+    if (data.cmd === 'GRP') {
+      const values = parseSettingReading('baseband',data);
+      if (values) setSettings(prev => ({...prev, linkProfile:Number(values.profile), qValue:Number(values.q),
+        session:Number(values.session), target:Number(values.target), syncRevision:{
+          ...bumpSettingsSyncRevision(prev,'linkProfile'),qSession:(prev.syncRevision?.qSession??0)+1,
+        }}));
     }
     if (data.cmd === 'GQS' || data.cmd === 'SQS') {
         let q = data.q;
@@ -409,6 +427,7 @@ export const useRFIDConnection = () => {
           ...s,
           deviceInfo: deviceLabel,
           deviceCanonicalId: identity?.canonicalId ?? '',
+          fccMode: undefined,
           ...(identity?.firmware ? { version: identity.firmware } : {}),
         }));
       }

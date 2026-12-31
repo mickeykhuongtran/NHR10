@@ -24,6 +24,7 @@ const input = (label: string) => {
   const found = [...container.querySelectorAll('label')].find(l => l.textContent === label);
   return container.querySelector<HTMLInputElement>(`#${CSS.escape(found!.htmlFor)}`)!;
 };
+const targetPicker = () => container.querySelector<HTMLButtonElement>('[role="combobox"][aria-labelledby$="-label"]')!;
 const fill = (element: HTMLInputElement, value: string) => act(() => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(element, value);
   element.dispatchEvent(new Event('input', { bubbles: true }));
@@ -35,8 +36,8 @@ const fixture = (): React.ComponentProps<typeof DashboardLayout> => ({
     scanParams: { interval: 30, dwell: 2, count: 0 }, version: 'test', temperature: 24,
     batterySnapshot: null, deviceInfo: '', deviceName: '', deviceCanonicalId: '',
   },
-  scanExclusions: { tags: [], stats: { visibleTags: 0, totalReads: 0, readsPerSecond: 0, uniquePerSecond: 0, averageRssi: null, peakRssi: null }, excludeTag: vi.fn(), restoreTag: vi.fn(), restoreAll: vi.fn(), clear: vi.fn() },
   tags: [], logs: [], scanStats: { visibleTags: 0, totalReads: 0, readsPerSecond: 0, uniquePerSecond: 0, averageRssi: null, peakRssi: null },
+  scanExclusions: { tags: [], stats: { visibleTags: 0, totalReads: 0, readsPerSecond: 0, uniquePerSecond: 0, averageRssi: null, peakRssi: null }, excludeTag: vi.fn(), restoreTag: vi.fn(), restoreAll: vi.fn(), clear: vi.fn() },
   isScanning: false, scanStartedAt: null, scanStoppedAt: null, removeStaleTags: false, staleRemoveMs: 3000,
   onChangeRemoveStaleTags: vi.fn(), onChangeStaleRemoveMs: vi.fn(), onConnect: vi.fn(), onDisconnect: vi.fn(),
   activeScanType: null, onStartScan: vi.fn(), onStopScan: vi.fn(), onStartBatch: vi.fn(), onStopBatch: vi.fn(), onClearTags: vi.fn(),
@@ -50,16 +51,102 @@ const fixture = (): React.ComponentProps<typeof DashboardLayout> => ({
 
 it('starts with the EPC inventory focused and keeps optional guidance and engineering tools collapsed', () => {
   render(<DashboardLayout {...fixture()} />);
-  expect(container.querySelector('h1')?.textContent).toBe('Scan tags');
+  expect(container.querySelector('h1')?.textContent).toBe('Live EPC inventory');
+  expect(container.querySelector('main')?.textContent).not.toContain('Scan tags');
+  expect(container.querySelector('[aria-current="page"]')?.textContent).toContain('Scan tags');
+  expect(container.querySelector('header')?.textContent).toContain('NHR CONTROLLER');
+  expect(container.querySelector('aside')?.textContent).not.toContain('Workspace');
+  expect(buttons().filter(b => b.textContent === 'Connect device')).toHaveLength(1);
+  const scanOptions = container.querySelector('#scan-options')!;
+  expect(scanOptions.compareDocumentPosition(container.querySelector('#tag-results')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(button('Start scan').disabled).toBe(true);
   expect(container.querySelector('#scan-guide')).toBeNull();
   expect(button('Quick guide')).not.toBeNull();
-  expect(container.querySelector('[aria-label="Tag results"]')?.textContent).toContain('Primary workspace');
+  expect(container.querySelector('[aria-label="Tag results"]')?.textContent).not.toContain('Primary workspace');
+  click('Quick guide');
+  expect(container.querySelector('#scan-guide')).not.toBeNull();
+  click('Hide quick guide');
   expect(container.textContent).not.toContain('Develop');
   expect(buttons().some(b => b.textContent === 'Diagnostics')).toBe(false);
   click('Advanced');
   click('Diagnostics');
   expect(container.querySelector('h1')?.textContent).toBe('Diagnostics');
+});
+
+it('shows only current reader firmware and only offers table focus while connected', () => {
+  const props = fixture();
+  const footer = () => container.querySelector('.workspace-dock')!.lastElementChild!;
+  const hasToggle = () => buttons().some(b => b.textContent?.includes('Expand table'));
+  for (const status of ['disconnected', 'connecting', 'error', 'updating'] as const) {
+    render(<DashboardLayout {...props} status={status} />);
+    expect([...footer().children].map(p => p.textContent)).toEqual(['Nextwaves Scanner', 'Firmware: N/A']);
+    expect(hasToggle()).toBe(false);
+  }
+  render(<DashboardLayout {...props} status="connected" />);
+  expect(footer().textContent).toContain('Firmware: test');
+  expect(hasToggle()).toBe(true);
+  render(<DashboardLayout {...props} status="connected" settings={{ ...props.settings, version: ' ' }} />);
+  expect(footer().textContent).toContain('Firmware: N/A');
+});
+
+it('expands and restores the same live inventory without issuing scan commands', () => {
+  const props = fixture();
+  props.status = 'connected';
+  props.isScanning = true;
+  props.activeScanType = 'interactive';
+  props.tags = [{ epc: 'AABB0101', timestamp: 100, count: 9, rssi: -52 }];
+  render(<DashboardLayout {...props} />);
+  const results = container.querySelector('#tag-results');
+  const options = container.querySelector<HTMLElement>('[aria-label="Optional scan settings"]')!;
+  const focused = () => Boolean(container.querySelector('[data-table-focus]'));
+  expect(options.hidden).toBe(true);
+  click('Scan options');
+  expect(options.hidden).toBe(false);
+  click('Expand table');
+  expect(focused()).toBe(true);
+  expect(button('Exit focus').getAttribute('aria-pressed')).toBe('true');
+  expect(button('Stop scan').disabled).toBe(false);
+  expect(options.hidden).toBe(true);
+  expect(results?.textContent).toContain('AABB0101');
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+  expect(focused()).toBe(false);
+  expect(options.hidden).toBe(false);
+  click('Expand table');
+  click('Exit focus');
+  expect(container.querySelector('#tag-results')).toBe(results);
+  expect(props.onStartScan).not.toHaveBeenCalled();
+  expect(props.onStopScan).not.toHaveBeenCalled();
+  expect(props.onClearTags).not.toHaveBeenCalled();
+  expect(props.onStartBatch).not.toHaveBeenCalled();
+});
+
+it('restores navigation after disconnect, changed device or Find tag from the expanded table', () => {
+  const props = fixture();
+  props.status = 'connected';
+  props.settings.deviceCanonicalId = 'reader-one';
+  props.tags = [{ epc: 'AABB0102', timestamp: 100, count: 3, rssi: -51 }];
+  render(<DashboardLayout {...props} />);
+  click('Expand table');
+  render(<DashboardLayout {...props} status="disconnected" />);
+  expect(container.querySelector('[data-table-focus]')).toBeNull();
+  expect(container.querySelector('.workspace-dock')?.textContent).toContain('Firmware: N/A');
+  render(<DashboardLayout {...props} />);
+  click('Expand table');
+  render(<DashboardLayout {...props} settings={{ ...props.settings, deviceCanonicalId: 'reader-two' }} />);
+  expect(container.querySelector('[data-table-focus]')).toBeNull();
+  click('Expand table');
+  click('Find tag');
+  expect(container.querySelector('[data-table-focus]')).toBeNull();
+  expect(input('Target EPC').value).toBe('AABB0102');
+});
+
+it('keeps stop and save available for an active Batch in focus mode', async () => {
+  const props = fixture();
+  render(<DashboardLayout {...props} status="connected" isScanning activeScanType="batch" />);
+  click('Expand table');
+  await act(async () => button('Stop & save batch').click());
+  expect(props.onStopBatch).toHaveBeenCalledOnce();
+  expect(props.onStopScan).not.toHaveBeenCalled();
 });
 
 it('carries a scanned EPC directly into the find workflow', async () => {
@@ -145,15 +232,12 @@ it('uses a selected scanned EPC as the actual write target and requires review',
   act(() => buttons().find(b => b.textContent?.includes('Write EPC'))!.click());
   const advanced = [...container.querySelectorAll('details')].find(d => d.querySelector('summary')?.textContent?.includes('Advanced memory write'))!;
   act(() => { advanced.open = true; });
-  const picker = advanced.querySelector<HTMLButtonElement>('[aria-label="Choose from scanned tags"]')!;
-  expect(picker.parentElement).toBe(input('Target EPC').parentElement);
+  const picker = targetPicker();
   act(() => picker.click());
   expect(container.querySelectorAll('[role="option"]')).toHaveLength(2);
-  fill(input('Target EPC'), '778899');
-  expect(container.querySelectorAll('[role="option"]')).toHaveLength(1);
-  act(() => container.querySelector<HTMLElement>('[role="option"]')!.click());
+  act(() => container.querySelectorAll<HTMLElement>('[role="option"]')[0].click());
   expect(container.querySelector('[role="listbox"]')).toBeNull();
-  expect(input('Target EPC').value).toBe(props.tags[0].epc);
+  expect(picker.textContent).toContain(props.tags[0].epc);
   const newEpcLabel = [...advanced.querySelectorAll('label')].find(l => l.textContent === 'New EPC (hexadecimal)')!;
   fill(container.querySelector<HTMLInputElement>(`#${CSS.escape(newEpcLabel.htmlFor)}`)!, 'E20099887766554433221100');
   click('Review memory write'); expect(props.onWriteEpc).not.toHaveBeenCalled();
@@ -165,27 +249,26 @@ it('uses a selected scanned EPC as the actual write target and requires review',
   expect(container.querySelector('main')?.textContent).not.toContain('Old inline message');
   expect(container.querySelector('.notification')?.textContent).toContain('Write confirmed');
 });
-it('shows the dropdown only with scan results and retains manual input when results are cleared', () => {
+it('allows target EPC selection only from scan results', () => {
   const props = { isConnected: true, isBusy: false, tags: [], onWriteEpc: vi.fn(), onWriteData: vi.fn(), writeStatus: 'idle' as const };
   render(<OperationsTab {...props} />);
-  expect(container.querySelector('[aria-label="Choose from scanned tags"]')).toBeNull();
-  fill(input('Target EPC'), 'aabb 1122');
-  expect(input('Target EPC').value).toBe('AABB1122');
+  expect(targetPicker().disabled).toBe(true);
+  expect(targetPicker().textContent).toContain('No scanned EPC available');
   const tags = Array.from({ length: 125 }, (_, index) => ({ epc: index.toString(16).padStart(8, '0').toUpperCase(), timestamp: 100, count: 1 }));
   render(<OperationsTab {...props} tags={tags} />);
-  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Choose from scanned tags"]')!.click());
+  act(() => targetPicker().click());
   expect([...container.querySelectorAll('[role="option"]')].map(option => option.textContent)).toEqual(tags.map(tag => tag.epc));
   render(<OperationsTab {...props} />);
-  expect(container.querySelector('[aria-label="Choose from scanned tags"]')).toBeNull();
+  expect(targetPicker().disabled).toBe(true);
   expect(container.querySelector('[role="listbox"]')).toBeNull();
-  expect(input('Target EPC').value).toBe('AABB1122');
+  expect(targetPicker().textContent).toContain('No scanned EPC available');
 });
 
 it('supports keyboard selection, dismissal and write locking in the inline EPC picker', () => {
   const tags = [{ epc: 'AABB1122', timestamp: 100, count: 1 }, { epc: 'CCDD3344', timestamp: 101, count: 2 }];
   const props = { tags, selectedEpc: '', onSelect: vi.fn() };
   render(<ScannedTagPicker {...props} />);
-  const target = input('Target EPC');
+  const target = targetPicker();
   const key = (key: string) => act(() => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
   target.focus(); key('ArrowDown'); key('ArrowDown');
   expect(document.getElementById(target.getAttribute('aria-activedescendant')!)?.textContent).toBe('CCDD3344');
@@ -204,20 +287,25 @@ it('explains every RF preset before applying one and retains its command mapping
   for (const label of profiles) {
     const choice = container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
     expect(document.getElementById(choice.getAttribute('aria-describedby')!)?.textContent?.length).toBeGreaterThan(30);
-    expect(choice.getAttribute('aria-pressed')).toBe('false');
+    expect(choice.getAttribute('aria-pressed')).toBe(String(label === 'Standard'));
   }
   const quick = container.querySelector<HTMLButtonElement>('[aria-label="Quick"]')!;
   await act(async () => quick.click());
   expect(props.onApplyPreset).toHaveBeenCalledWith('quick');
+  // A click alone must not be shown as a confirmed change.
+  expect(quick.getAttribute('aria-pressed')).toBe('false');
+  render(<DashboardLayout {...props} settings={{...props.settings,linkProfile:11, qValue:2, session:0, tagFocus:false}}/>);
   expect(quick.getAttribute('aria-pressed')).toBe('true');
-  expect(container.textContent).toContain('Profile 11, Q2, S0, Tag Focus off');
+  expect(quick.textContent).toContain('Quick · 11');
+  expect(quick.textContent).toContain('BLF 640 kHz · FM0 · Tari 7.5 µs');
+  expect(quick.textContent).toContain('Q2 · S0 · Tag Focus off');
 });
 
 it('sends the chosen target, memory bank, pointer and password for advanced data writes', () => {
   const tag = { epc: 'E20000112233445566778899', timestamp: 100, count: 4 };
   const props = { isConnected: true, isBusy: false, tags: [tag], onWriteEpc: vi.fn(), onWriteData: vi.fn(), writeStatus: 'idle' as const };
   render(<OperationsTab {...props} />);
-  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Choose from scanned tags"]')!.click());
+  act(() => targetPicker().click());
   act(() => container.querySelector<HTMLElement>('[role="option"]')!.click());
   const bank = container.querySelector<HTMLSelectElement>('#memory-bank')!;
   act(() => { bank.value = '3'; bank.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -245,4 +333,167 @@ it('preserves settings button identity, focus, drafts and layout during telemetr
   render(<DashboardLayout {...props} />);
   expect(profileCard.querySelector('button')).toBe(read); expect(document.activeElement).toBe(read);
   expect(q.value).toBe('2');
+});
+
+it('shows A01 mode, the US power limit and an unknown legacy profile without guessing', () => {
+  const p=fixture(); p.status='connected';
+  p.settings={...p.settings,version:'nhr10-c-fct.a01.v02',fccMode:'LAB',power:24,linkProfile:0};
+  render(<DashboardLayout {...p} />);
+  expect(button('Start scan').disabled).toBe(true);
+  expect(container.textContent).toContain('FCC LAB');
+  p.settings={...p.settings,fccMode:'NORMAL'};
+  render(<DashboardLayout {...p} />);
+  expect(button('Start scan').disabled).toBe(false);
+  click('Advanced'); click('Device settings');
+  expect(container.querySelector<HTMLSelectElement>('#setting-profile')?.value).toBe('0');
+  expect(container.querySelector<HTMLButtonElement>('[aria-label="Increase RF power"]')?.disabled).toBe(true);
+  expect(container.textContent).toContain('Check the 16-bit');
+});
+
+
+const changeSelect = (select: HTMLSelectElement, value: string) => act(() => {
+  select.value = value;
+  select.dispatchEvent(new Event('change', {bubbles: true}));
+});
+const modeSelector = () => container.querySelector<HTMLSelectElement>('[aria-label="Scan mode"]')!;
+function withReader() {
+  const props = fixture();
+  props.status = 'connected';
+  props.settings.version = '1.1.0-dev.28-mix.1';
+  const gen2: NonNullable<typeof props.gen2> = {
+    caps: {tid:1, scn:1, mixed:1, rd:1, goal:1, gsstat:1}, stage:'idle', noticeFor:'reader',
+    results:{}, clearResult:vi.fn(), error:'', info:'', memory:null, snapshot:{},
+    start:vi.fn(), stop:vi.fn(), busy:vi.fn(), receive:vi.fn(), read:vi.fn(), inspect:vi.fn(), refresh:vi.fn(),
+  };
+  return {...props, gen2};
+}
+
+it('lists Format 1 IDs with the matching EX10 values in both selectors and keeps writes explicit', () => {
+  const props = withReader();
+  render(<DashboardLayout {...props}/>);
+  click('Advanced'); click('Device settings');
+  const select = container.querySelector<HTMLSelectElement>('#setting-profile')!;
+  const combined = container.querySelector<HTMLSelectElement>('#combined-profile')!;
+  const card = container.querySelector('[aria-label="RF Link Profile"]')!;
+  const table = [
+    [1,640,'Miller 2',7.5], [3,320,'Miller 2',20], [5,320,'Miller 4',20], [7,250,'Miller 4',20],
+    [11,640,'FM0',7.5], [12,320,'Miller 2',15], [13,160,'Miller 8',20], [15,640,'Miller 4',7.5],
+    [50,640,'FM0',6.25], [51,640,'Miller 2',6.25], [52,426,'FM0',15], [53,640,'Miller 4',7.5],
+  ];
+  expect(Array.from(select.options,o => Number(o.value))).toEqual(table.map(row => row[0]));
+  for (const [id,blf,encoding,tari] of table) {
+    changeSelect(select, String(id));
+    expect(combined.value).toBe(String(id));
+    expect([...card.querySelectorAll('dd')].map(d=>d.textContent)).toEqual([blf+' kHz',encoding,tari+' µs']);
+    expect(select.selectedOptions[0].textContent).toContain('BLF ' + blf + ' kHz · ' + encoding + ' · Tari ' + tari + ' µs');
+  }
+  changeSelect(combined,'15');
+  expect(select.value).toBe('15');
+  expect(props.onSettingsAction).not.toHaveBeenCalled();
+  act(() => Array.from(card.querySelectorAll('button')).find(b=>b.textContent==='Apply')!.click());
+  expect(props.onSettingsAction).toHaveBeenCalledWith({id:'profile',mode:'apply',value:15});
+});
+
+it('never aliases unknown, zero or extended IDs to Standard or another six-bit profile', () => {
+  const props = withReader();
+  render(<DashboardLayout {...props}/>);
+  click('Advanced'); click('Device settings');
+  for (const linkProfile of [0,63,102,4124]) {
+    render(<DashboardLayout {...props} settings={{...props.settings,linkProfile}}/>);
+    const card = container.querySelector('[aria-label="RF Link Profile"]')!;
+    expect(card.querySelector('select')?.value).toBe(String(linkProfile));
+    expect(card.querySelector('dl')).toBeNull();
+    expect(Array.from(card.querySelectorAll('button')).find(b=>b.textContent==='Apply')!.disabled).toBe(true);
+  }
+});
+
+it('enables only confirmed inventories, keeps Batch on EPC and returns to EPC on disconnect', () => {
+  const props = withReader();
+  const available = () => Array.from(modeSelector().options).filter(o=>!o.disabled).map(o=>o.value);
+  render(<DashboardLayout {...props} gen2={{...props.gen2,caps:{}}}/>);
+  expect(available()).toEqual(['epc']);
+  expect(button('Scan to device').disabled).toBe(false);
+  render(<DashboardLayout {...props} gen2={{...props.gen2,caps:{tid:1}}}/>);
+  expect(available()).toEqual(['epc','tid']);
+  render(<DashboardLayout {...props}/>);
+  expect(available()).toEqual(['epc','paired','tid','user']);
+  changeSelect(modeSelector(),'user');
+  expect(buttons().some(b=>b.textContent==='Scan to device')).toBe(false);
+  expect(props.gen2.start).not.toHaveBeenCalled();
+  render(<DashboardLayout {...props} status="disconnected"/>);
+  expect(modeSelector().value).toBe('epc');
+  expect(modeSelector().disabled).toBe(true);
+});
+
+it('routes timed scans and their independent settings through Gen2, including Stop in focus mode', async () => {
+  const props = withReader();
+  render(<DashboardLayout {...props}/>);
+  changeSelect(modeSelector(),'paired');
+  click('Scan options');
+  const fields = () => container.querySelectorAll<HTMLInputElement>('.timed-options input');
+  fill(fields()[0],'4'); fill(fields()[1],'3'); fill(fields()[2],'1500');
+  for (const [key,mode,mem,ptr,words,duration_ms] of [
+    ['user','mixed',3,0,1,5000], ['tid','tid',2,0,6,5000], ['paired','mixed',2,4,3,1500],
+  ] as const) {
+    changeSelect(modeSelector(),key);
+    await act(async () => button('Start scan').click());
+    expect(props.gen2.start).toHaveBeenLastCalledWith({mode,mem,ptr,words,duration_ms});
+  }
+  expect(props.onStartScan).not.toHaveBeenCalled();
+  expect(props.onStartBatch).not.toHaveBeenCalled();
+  render(<DashboardLayout {...props} commandPending gen2={{...props.gen2,stage:'scanning'}}/>);
+  expect(modeSelector().disabled).toBe(true);
+  expect(button('Scan options').getAttribute('aria-expanded')).toBe('false');
+  click('Expand table');
+  expect(buttons().filter(b=>b.textContent==='Stop scan')).toHaveLength(1);
+  click('Stop scan');
+  expect(props.gen2.stop).toHaveBeenCalledOnce();
+  expect(props.onStopScan).not.toHaveBeenCalled();
+});
+
+it('keeps duplicate EPCs with distinct TIDs, hides EPC actions on TID and isolates plain EPC results', () => {
+  const props = withReader();
+  const row = { epc:'AABB0101', value:'ABCD', signal:-55, delta:1, total:3 };
+  const run = { gaps:2, restarts:1, startedAt:1000, stoppedAt:2000 };
+  const spec = { mem:2, ptr:0, words:1, duration_ms:1000 } as const;
+  props.gen2.results = {
+    paired:{...run,spec:{...spec,mode:'mixed'},rows:[row,{...row,value:'BEEF'}]},
+    tid:{...run,spec:{...spec,mode:'tid'},rows:[{...row,epc:''}]},
+  };
+  props.tags=[{epc:'44332211',timestamp:1,count:2}];
+  render(<DashboardLayout {...props}/>);
+  const text = () => container.querySelector('#tag-results')!.textContent;
+  changeSelect(modeSelector(),'paired');
+  expect(text()?.match(/AABB0101/g)).toHaveLength(2);
+  expect(text()).toContain('ABCD');
+  expect(text()).toContain('BEEF');
+  expect(text()).toContain('Some frames may be missing');
+  expect(text()).not.toContain('44332211');
+  click('Clear results');
+  expect(props.gen2.clearResult).toHaveBeenCalledWith('paired');
+  expect(props.onClearTags).not.toHaveBeenCalled();
+  changeSelect(modeSelector(),'tid');
+  expect(text()).not.toContain('Find tag');
+  expect(text()).not.toContain('AABB0101');
+  changeSelect(modeSelector(),'epc');
+  expect(text()).toContain('44332211');
+  expect(text()).not.toContain('BEEF');
+});
+
+
+it('shows EPC stop controls for a reader-triggered Live scan or recovered Batch while viewing TIDs', async () => {
+  const props = withReader();
+  for (const type of ['interactive','batch'] as const) {
+    render(<DashboardLayout {...props}/>);
+    changeSelect(modeSelector(), 'tid');
+    render(<DashboardLayout {...props} isScanning activeScanType={type}/>);
+    expect(modeSelector().value).toBe('epc');
+    expect(modeSelector().disabled).toBe(true);
+    await act(async () => button(type === 'batch' ? 'Stop & save batch' : 'Stop scan').click());
+    expect(props.gen2.stop).not.toHaveBeenCalled();
+    render(<DashboardLayout {...props}/>);
+    expect(modeSelector().value).toBe('epc');
+  }
+  expect(props.onStopScan).toHaveBeenCalledOnce();
+  expect(props.onStopBatch).toHaveBeenCalledOnce();
 });
