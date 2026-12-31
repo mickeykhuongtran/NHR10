@@ -323,32 +323,39 @@ export const ScannerTab: React.FC<ScannerTabProps> = (props) => {
       ].map(([title, detail], index) => <li key={title} className={`guide-step ${index < (props.isConnected ? props.tags.length ? 2 : 1 : 0) ? 'done' : index === (props.isConnected ? props.tags.length ? 2 : 1 : 0) ? 'current' : ''}`}>
         <span className="guide-number">{index + 1}</span><div><p className="text-sm font-medium text-slate-800">{title}</p><p className="mt-1 text-xs leading-5 text-slate-500">{detail}</p></div>
       </li>)}
+      {!timed && <li className="col-span-full border-t border-slate-200 pt-3 text-sm text-slate-600">
+        <strong>Excluded</strong> · Reading now counts tags seen in the last 1.2 seconds. Clear excluded resets measurements and keeps the EPC list.
+      </li>}
     </ol>}
     <section id="tag-results" className="tag-results flex flex-col rounded-xl border bg-white shadow-sm" aria-label="Tag results">
       {copyError && <p className="px-4 py-2 text-sm text-amber-700" role="status">{copyError}</p>}
       {timed && gen2 && fields ? <TimedInventory key={timed} reader={gen2} mode={timed} fields={fields}
         mobile={mobile} focus={tableFocus} locked={locked} identifier={identifier} onFind={props.onChooseTag}/> : <>
-        <div className="scan-result-tools flex flex-wrap items-center justify-between gap-2 border-b border-slate-200">
-          <h1 className="text-lg font-semibold leading-tight text-slate-900">
+        <div className="scan-result-tools epc-toolbar">
+          <h1 className="sr-only sm:not-sr-only sm:text-lg sm:font-semibold sm:leading-tight">
             {tracking ? 'Excluded EPC tracking' : 'Live EPC inventory'}
           </h1>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <div className="flex rounded-lg bg-slate-100 p-1" role="group" aria-label="Result view">
-              <button className={`rounded-md px-3 py-1.5 text-xs ${panel === 'live' ? 'bg-white font-semibold text-slate-900 shadow-sm' : 'text-slate-500'}`} onClick={() => setPanel('live')} aria-pressed={panel === 'live'}>Live <span className="sr-only">{liveTags.length}</span></button>
-              <button className={`rounded-md px-3 py-1.5 text-xs ${panel === 'excluded' ? 'bg-white font-semibold text-slate-900 shadow-sm' : 'text-slate-500'}`} onClick={() => setPanel('excluded')} aria-pressed={panel === 'excluded'}>Excluded <span className="sr-only">{excludedTags.length}</span></button>
-            </div>
-            <button className="text-action disabled:opacity-40" disabled={!viewStats.totalReads} onClick={tracking ? props.exclusions.clear : props.onClear} title={tracking ? 'Reset excluded read counts and signal data; keep the tracked EPC list' : 'Clear live results; keep excluded measurements'}>{tracking ? 'Clear excluded' : 'Clear results'}</button>
-            {tracking && <button className="text-action !text-slate-500 disabled:opacity-40" disabled={!excludedTags.length} onClick={props.exclusions.restoreAll} title="Move every tracked EPC back to the live group">Restore all</button>}
+          <div className="epc-switch" role="group" aria-label="Result view">
+            <button onClick={() => setPanel('live')} aria-pressed={!tracking}>Live <span className="sr-only">{liveTags.length}</span></button>
+            <button onClick={() => setPanel('excluded')} aria-pressed={tracking}>Excluded <span className="sr-only">{excludedTags.length}</span></button>
+          </div>
+          <div className="epc-actions">
+            <button className="text-action" disabled={!viewStats.totalReads}
+              onClick={tracking ? props.exclusions.clear : props.onClear}
+              title={tracking ? 'Reset excluded read counts and signal data. Keep the tracked EPC list.' : 'Clear live results. Keep excluded measurements.'}>
+              Clear<span className="max-[374px]:sr-only">{tracking ? ' excluded' : ' results'}</span>
+            </button>
+            {tracking && <button className="text-action" disabled={!excludedTags.length}
+              onClick={props.exclusions.restoreAll} title="Move every tracked EPC back to the live group">Restore all</button>}
           </div>
         </div>
         <div className="scan-metrics-compact shrink-0" aria-label="Scan statistics">
           {metrics.map(([label, value], i) => <div className="scan-metric-compact" key={label}><p className="text-[11px] text-slate-500">{label}</p><p className={`mt-0.5 text-lg font-semibold leading-none tabular-nums ${i === 0 ? 'text-blue-600' : 'text-slate-800'}`}>{value}</p></div>)}
         </div>
-        {tracking && <p className="tracking-help border-b border-slate-100 px-4 py-2 text-xs leading-5 text-slate-500">Reading now counts tags seen in the last 1.2 seconds. Clear excluded keeps the EPC list.</p>}
         {rows.length === 0 ? <div className="scan-empty flex flex-1 flex-col items-center justify-center px-5 py-5 text-center">
           <Radio size={32} strokeWidth={1.5} aria-hidden="true" className="mb-3 text-blue-600" />
           <h2 className="text-base font-semibold text-slate-800">{panel === 'excluded' ? 'No excluded tags' : !props.isConnected ? 'No tags yet' : batch ? 'Batch scan is running on the reader' : live ? 'Listening for tags…' : 'Ready to scan'}</h2>
-          <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">{panel === 'excluded' ? 'Use Exclude on the EPCs you want to track separately. Monitor their read counts and detection status here without other tags affecting the statistics.' : !supported ? 'Use Chrome or Edge with Web Bluetooth over HTTPS or localhost.' : !props.isConnected ? 'Live EPCs will appear here when you scan.' : batch ? 'Stop and save the batch, then retrieve it from Saved data.' : live ? 'Bring a tag into the antenna field. Results will appear here automatically.' : 'Point the reader at your tags, then select Start scan.'}</p>
+          <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">{panel === 'excluded' ? 'Select Exclude on a live tag to track it here.' : !supported ? 'Use Chrome or Edge with Web Bluetooth over HTTPS or localhost.' : !props.isConnected ? 'Live EPCs will appear here when you scan.' : batch ? 'Stop and save the batch, then retrieve it from Saved data.' : live ? 'Bring a tag into the antenna field. Results will appear here automatically.' : 'Point the reader at your tags, then select Start scan.'}</p>
         </div> : <div className="scan-rows flex min-h-0 flex-1 flex-col overflow-x-auto" role={mobile ? undefined : 'table'} aria-label="RFID tags" aria-rowcount={mobile ? undefined : rows.length + 1}>
           {!mobile && <div className={`scan-table-row ${tracking ? 'scan-table-tracked' : ''} h-10 shrink-0 bg-slate-50 text-xs text-slate-500`} role="row">{['#', 'EPC', ...(tracking ? ['Status'] : []), 'Signal', 'Reads', 'Actions'].map(text => <span key={text} role="columnheader">{text}</span>)}</div>}
           <div className="min-h-0 flex-1 pt-2 sm:pt-0">

@@ -3,13 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#eff6fd" />
+    <meta name="theme-color" content="#f3f5f5" />
     <script>
       // Apply the saved choice before the first paint, including direct guide links.
       try {
         if (localStorage.getItem('nhr.controller.theme') === 'dark') {
           document.documentElement.dataset.theme = 'dark';
-          document.querySelector('meta[name="theme-color"]').content = '#111e2d';
+          document.querySelector('meta[name="theme-color"]').content = '#14191d';
         }
       } catch { /* Storage may be unavailable in a private browser. */ }
     </script>

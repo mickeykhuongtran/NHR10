@@ -45,12 +45,12 @@
 .ig-entry { font-size: 14.5px; }
 .ig-entry:hover, .ig-section:hover { background-color: var(--inset); }
 .ig-entry[aria-current] { color: var(--navy); background: var(--selected); box-shadow: inset 3px 0 var(--blue); font-weight: 650; }
-.ig-chip, .ig-method, .ig-kind span { font: 700 11px/1.4 'Source Sans 3 Variable', sans-serif; background: #00689d; color: white; padding: 2px 6px; border-radius: 3px; text-align: center; text-transform: uppercase; }
+.ig-chip, .ig-method, .ig-kind span { font: 700 11px/1.4 'Source Sans 3 Variable', sans-serif; background: #08665c; color: white; padding: 2px 6px; border-radius: 3px; text-align: center; text-transform: uppercase; }
 .ig-chip { min-width: 43px; padding-inline: 4px; }
-.ig-chip[data-group=identity], .integration-guide [data-kind=Read] { background: #087553; }
-.ig-chip[data-group=settings] { background: #6547a0; }
-.ig-chip[data-group=write], .integration-guide [data-kind=Write] { background: #a75616; }
-.ig-chip[data-group=system], .integration-guide [data-kind=Event] { background: #45647d; }
+.ig-chip[data-group=identity], .integration-guide [data-kind=Read] { background: #0a7369; }
+.ig-chip[data-group=settings] { background: #405d6a; }
+.ig-chip[data-group=write], .integration-guide [data-kind=Write] { background: #965214; }
+.ig-chip[data-group=system], .integration-guide [data-kind=Event] { background: #525f66; }
 .ig-page { min-width: 0; overflow: auto; display: flex; flex-direction: column; outline: none; }
 .ig-command { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(310px, 44%); }
 .ig-article { min-width: 0; line-height: 1.5; padding: clamp(22px,2.4cqw,42px); color: var(--ink); overflow-wrap: anywhere; }

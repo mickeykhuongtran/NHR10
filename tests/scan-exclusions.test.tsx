@@ -66,6 +66,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('keeps the view controls and table in place and puts tracking help in the quick guide', () => {
+  seed(); excludeTargets();
+  const tabs = container.querySelector('[aria-label="Result view"]')!;
+  const stats = container.querySelector('[aria-label="Scan statistics"]')!;
+  for (const label of ['Excluded', 'Live'] as const) {
+    view(label);
+    expect(container.querySelector('[aria-label="Result view"]')).toBe(tabs);
+    expect(tabs.querySelector('[aria-pressed="true"]')?.textContent).toMatch(new RegExp('^' + label));
+    expect(stats.nextElementSibling?.classList.contains('scan-rows')).toBe(true);
+    expect(container.querySelector('#scan-guide')).toBeNull();
+  }
+  act(() => container.querySelector<HTMLButtonElement>('[aria-controls="scan-guide"]')!.click());
+  expect(container.querySelector('#scan-guide')?.textContent).toContain('keeps the EPC list');
+});
+
 it('shows only the selected group counts and rates, with live RSSI and detection status', () => {
   seed();
   act(() => row(A).querySelectorAll<HTMLButtonElement>('button')[2].click());

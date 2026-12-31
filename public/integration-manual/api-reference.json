@@ -1843,7 +1843,7 @@
     },
     {
       "path": "components/dashboard/ScannerTab.tsx",
-      "sha256": "8b9c9ef728b80794f190f09406980ff44249d80f292df4a1cce7d104ff7b536a"
+      "sha256": "e4c82887cc28ddcec58a45225e686fa904ad8f2aec9291e7cb6edd7c3b9fae1c"
     },
     {
       "path": "components/dashboard/SettingsTab.tsx",
@@ -1855,7 +1855,7 @@
     },
     {
       "path": "components/dashboard/TopBar.tsx",
-      "sha256": "8721a9dc0b29252e07c86bfc3a5a6f22119f545b887c3f7d2750cdf289373f39"
+      "sha256": "5c2ceb5d39b7469ea422d2e5585d2db3e664d7d5317847d0e18135a1e4f7918e"
     },
     {
       "path": "docs/firmware-upgrade.md",

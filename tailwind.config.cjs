@@ -11,6 +11,7 @@ module.exports = {
   theme: {
     extend: {
       // Keep the component utilities and their hover/opacity variants theme-aware.
+      ringColor: { blue: { 500: 'rgb(10 130 118 / <alpha-value>)' } },
       backgroundColor: {
         white: 'var(--surface)',
         slate: { 50: 'rgb(var(--tint-rgb) / <alpha-value>)', 100: 'var(--inset)' },

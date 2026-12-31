@@ -12,7 +12,7 @@ function ThemeToggle() {
   const toggle = () => {
     const theme = dark ? 'light' : 'dark';
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#eff6fd' : '#111e2d');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#f3f5f5' : '#14191d');
     setDark(!dark);
     try {
       localStorage.setItem('nhr.controller.theme', theme);
