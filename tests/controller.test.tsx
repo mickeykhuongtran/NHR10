@@ -497,3 +497,51 @@ it('shows EPC stop controls for a reader-triggered Live scan or recovered Batch 
   expect(props.onStopScan).toHaveBeenCalledOnce();
   expect(props.onStopBatch).toHaveBeenCalledOnce();
 });
+
+it('opens the in-app guide without losing the active scan and keeps stop within reach',async ()=>{
+  const props=fixture();
+  props.status='connected';
+  props.activeScanType='interactive';
+  props.isScanning=true;
+  props.tags=[{epc:'AABB1122',timestamp:100,count:8,rssi:-50}];
+  render(<DashboardLayout {...props}/>);
+  const table=container.querySelector('#tag-results');
+  await act(async () => { button('Integration guide').click(); await import('../components/guide/IntegrationGuide'); });
+  expect(location.pathname).toBe('/integration-manual');
+  expect(container.querySelector('.integration-guide')).not.toBeNull();
+  expect(container.querySelector('a[target="_blank"],iframe')).toBeNull();
+  expect(props.onStopScan).not.toHaveBeenCalled();
+  expect(props.onDisconnect).not.toHaveBeenCalled();
+  const stop=container.querySelector<HTMLButtonElement>('[aria-label="Device activity"] button')!;
+  expect(stop.disabled).toBe(false);
+  act(()=>stop.click());
+  expect(props.onStopScan).toHaveBeenCalledOnce();
+  click('Back to controller');
+  expect(location.pathname).toBe('/');
+  expect(container.querySelector('#tag-results')).toBe(table);
+  expect(table?.textContent).toContain('AABB1122');
+});
+
+it('opens the Guide through More, handles browser navigation', async ()=>{
+  const props=fixture();
+  render(<DashboardLayout {...props}/>);
+  click('More');
+  await act(async () => { container.querySelector<HTMLButtonElement>('#mobile-tools button:last-child')!.click(); await import('../components/guide/IntegrationGuide'); });
+  expect(container.querySelector('#mobile-tools')).toBeNull();
+  expect(container.querySelector('.integration-guide')).not.toBeNull();
+  act(()=>{ window.history.replaceState(null,'','/'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  expect(container.querySelector('.integration-guide')).toBeNull();
+  expect(container.querySelector('h1')?.textContent).toBe('Live EPC inventory');
+});
+
+it('keeps navigation locked to the updater while a firmware transfer is active', async () => {
+  const props = fixture();
+  const { initialUpdateState } = await import('../services/firmwareUpdateService');
+  props.firmware = { state:{...initialUpdateState,active:true,stage:'transferring'}, pkg:null } as typeof props.firmware;
+  window.history.replaceState(null,'','/integration-manual#SCN');
+  render(<DashboardLayout {...props}/>);
+  expect(button('Integration guide').disabled).toBe(true);
+  expect(location.pathname).toBe('/');
+  expect(container.querySelector('.integration-guide')).toBeNull();
+  expect(container.querySelector('h1')?.textContent).toMatch(/upgrade firmware/i);
+});

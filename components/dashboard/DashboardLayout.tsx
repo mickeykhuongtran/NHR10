@@ -1,7 +1,7 @@
 import type { Gen2Controller } from '../../hooks/useGen2';
 import { canInventory, type ScanMode, type Wire } from '../../utils/gen2';
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Upload } from 'lucide-react';
+import { BookOpen, ChevronDown, Upload } from 'lucide-react';
 import type { FirmwareUpdate } from '../../hooks/useFirmwareUpdate';
 import type { ScanExclusions } from '../../hooks/useScanLogic';
 import { FirmwareUpgradeTab } from './FirmwareUpgradeTab';
@@ -19,6 +19,9 @@ import { SettingsTab } from './SettingsTab';
 import { DebugTab } from './DebugTab';
 import { HistoryTab } from './HistoryTab';
 import { BatchSaveInfo, Settings, ConnectionStatus, Tag, LogEntry, ScanStats, FileTransferStatus, LocateSignalState } from '../../types';
+
+const IntegrationGuide = React.lazy(() => import('../guide/IntegrationGuide'));
+const onGuideRoute = () => /^\/integration-manual(?:\/index\.html|\/)?$/.test(window.location.pathname);
 
 interface DashboardLayoutProps {
   gen2?: Gen2Controller;
@@ -77,6 +80,7 @@ interface DashboardLayoutProps {
 }
 
 export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
+  const [guideOpen, setGuideOpen] = useState(onGuideRoute);
   const [activeTab, setActiveTab] = useState<number>(1);
   const [expanded, setExpanded] = useState(false);
   const [scanMode, setScanMode] = useState<ScanMode>('epc');
@@ -91,7 +95,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
   }, [props.gen2?.caps, props.gen2?.stage, scanMode]);
   const scanTab = activeTab === 1;
   const canExpand = scanTab && props.status === 'connected';
-  const tableFocus = canExpand && expanded;
+  const tableFocus = !guideOpen && canExpand && expanded;
   const firmwareVersion = props.status === 'connected' ? props.settings.version?.trim() || 'N/A' : 'N/A';
 
   useEffect(() => {
@@ -125,21 +129,45 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
     { id: 5, label: 'Diagnostics' },
   ];
   const updating = props.firmware?.state.active ?? false;
-  useEffect(() => { if (updating) { setActiveTab(7); setMobileMoreOpen(false); } }, [updating]);
+  // The guide overlays the current workspace. Keep the reader, tab and drafts mounted.
+  const closeGuide = React.useCallback(() => {
+    if (onGuideRoute()) window.history.replaceState(null, '', '/');
+    setGuideOpen(false);
+  }, []);
+  const openGuide = () => {
+    if (updating) return;
+    if (!onGuideRoute()) window.history.pushState(null, '', '/integration-manual');
+    setGuideOpen(true);
+    setMobileMoreOpen(false);
+  };
+  useEffect(() => {
+    const syncRoute = () => {
+      if (updating) closeGuide();
+      else setGuideOpen(onGuideRoute());
+      setMobileMoreOpen(false);
+    };
+    if (updating) { syncRoute(); setActiveTab(7); }
+    window.addEventListener('popstate', syncRoute);
+    return () => window.removeEventListener('popstate', syncRoute);
+  }, [updating, closeGuide]);
+  useEffect(() => {
+    document.title = guideOpen ? 'Integration guide | NHR CONTROLLER' : 'NHR CONTROLLER';
+  }, [guideOpen]);
   const engineeringTabs = moreTabs.filter(tab => tab.id !== 7);
-  const isMoreTabActive = moreTabs.some(tab => tab.id === activeTab);
+  const isMoreTabActive = guideOpen || moreTabs.some(tab => tab.id === activeTab);
   const mainRef = useRef<HTMLElement>(null);
-  useEffect(() => { mainRef.current?.focus({ preventScroll: true }); }, [activeTab]);
+  useEffect(() => { mainRef.current?.focus({ preventScroll: true }); }, [activeTab, guideOpen]);
   const fcc = props.status === 'connected' && /^nhr10-c-fct\.a01\.v\d{2}$/.test(props.settings.version ?? '');
   const lab = fcc && props.settings.fccMode !== 'NORMAL';
   const readerBusy = Boolean(props.gen2 && props.gen2.stage !== 'idle');
   const deviceBusy = lab || updating || readerBusy || props.commandPending || props.writeStatus === 'pending' || props.settingsActivity !== null;
   const operationActive = props.isScanning || props.isLocating || props.isBatchSaving || deviceBusy;
   const operationLabel = lab ? 'FCC LAB · Reader controls locked. Exit LAB in the Windows console.' : props.settingsActivity ? `${props.settingsActivity.phase} ${props.settingsActivity.title}…` : props.commandPending ? 'Waiting for device command…' : props.writeStatus === 'pending' ? 'Waiting for write confirmation…' : props.isBatchSaving ? 'Saving batch data on device…' : props.isFileTransferring ? 'Downloading saved data…' : props.isLocating ? 'Finding a tag' : props.isScanning ? (props.activeScanType === 'batch' ? 'Batch active' : 'Scanning') : props.status === 'connected' ? (fcc ? 'NORMAL · US band · 24 dBm maximum' : 'Device ready') : props.status === 'connecting' ? 'Connecting to the reader…' : 'Connect your reader to begin';
-  const showStop = (props.isLocating && activeTab !== 2) || (props.isScanning && activeTab !== 1);
+  const showStop = (props.isLocating && (guideOpen || activeTab !== 2)) ||
+    (props.isScanning && (guideOpen || activeTab !== 1));
 
   // Leave cross-tab stops and lab restrictions in their own bar.
-  const showActivityBar = !scanTab || showStop || lab || updating;
+  const showActivityBar = guideOpen ? operationActive || props.isFileTransferring : !scanTab || showStop || lab || updating;
   const activity = updating ? 'Firmware update in progress · Device controls paused'
     : props.gen2?.stage && props.gen2.stage !== 'idle' ? ({
         checking: 'Checking reader…', reading: 'Reading memory…', starting: 'Starting scan…', scanning: 'Scanning',
@@ -148,10 +176,16 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
 
   const selectTab = (tabId: number) => {
     if (updating && tabId !== 7) return;
+    if (guideOpen) closeGuide();
     setActiveTab(tabId);
     setAdvancedOpen(engineeringTabs.some(tab => tab.id === tabId));
     setMobileMoreOpen(false);
   };
+
+  const guideButton = (
+    <button type="button" disabled={updating} onClick={openGuide} aria-current={guideOpen ? 'page' : undefined}
+      className="nav-item disabled:opacity-45"><BookOpen size={17} aria-hidden="true" />Integration guide</button>
+  );
 
   return (
     <div className="app-space flex flex-col h-[100dvh] overflow-hidden" data-table-focus={tableFocus || undefined}>
@@ -168,22 +202,22 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
         <aside className="workspace-dock relative z-20 lg:overflow-y-auto order-2 shrink-0 border-t border-slate-200 bg-white lg:order-1 lg:flex lg:w-[218px] lg:flex-col lg:border-r lg:border-t-0">
           <nav aria-label="Main navigation" className="flex justify-around px-1 py-1 lg:block lg:space-y-1 lg:px-3 lg:pt-5" style={{ paddingBottom: 'max(4px, env(safe-area-inset-bottom))' }}>
             {tabs.map((tab, index) => (
-              <button key={tab.id} disabled={updating} onClick={() => selectTab(tab.id)} aria-current={activeTab === tab.id ? 'page' : undefined} className="nav-item !w-auto !flex-1 !justify-center !px-2 disabled:opacity-45 lg:!w-full lg:!justify-start lg:!px-3">
+              <button key={tab.id} disabled={updating} onClick={() => selectTab(tab.id)} aria-current={!guideOpen && activeTab === tab.id ? 'page' : undefined} className="nav-item !w-auto !flex-1 !justify-center !px-2 disabled:opacity-45 lg:!w-full lg:!justify-start lg:!px-3">
                 <span aria-hidden="true" className="nav-number hidden lg:block">0{index + 1}</span><span>{tab.label}</span>
               </button>
             ))}
             <button className="nav-item !w-auto !flex-1 !justify-center !px-2 lg:!hidden" onClick={() => setMobileMoreOpen(!mobileMoreOpen)} aria-expanded={mobileMoreOpen} aria-controls="mobile-tools" aria-current={isMoreTabActive ? 'page' : undefined}>More</button>
           </nav>
           {mobileMoreOpen && <nav id="mobile-tools" aria-label="Engineering tools" className="absolute bottom-full right-3 mb-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg lg:hidden">
-            {moreTabs.map(tab => <button key={tab.id} disabled={updating && tab.id !== 7} className="nav-item disabled:opacity-45" aria-current={activeTab === tab.id ? 'page' : undefined} onClick={() => selectTab(tab.id)}>{tab.label}</button>)}
-            <a className="nav-item" href="/integration-manual" target="_blank" rel="noreferrer">Integration guide</a>
+            {moreTabs.map(tab => <button key={tab.id} disabled={updating && tab.id !== 7} className="nav-item disabled:opacity-45" aria-current={!guideOpen && activeTab === tab.id ? 'page' : undefined} onClick={() => selectTab(tab.id)}>{tab.label}</button>)}
+            {guideButton}
           </nav>}
           <div className="mt-8 hidden border-t border-slate-100 px-3 pt-4 lg:block">
-            <button className="nav-item mb-2" aria-current={activeTab === 7 ? 'page' : undefined} onClick={() => selectTab(7)}><Upload size={16} />Upgrade firmware</button>
+            <button className="nav-item mb-2" aria-current={!guideOpen && activeTab === 7 ? 'page' : undefined} onClick={() => selectTab(7)}><Upload size={16} />Upgrade firmware</button>
+            {guideButton}
             <button className="nav-item justify-between" onClick={() => setAdvancedOpen(!advancedOpen)} aria-expanded={advancedOpen} aria-controls="advanced-navigation">Advanced<ChevronDown size={15} className={advancedOpen ? 'rotate-180' : ''} /></button>
             {advancedOpen && <nav id="advanced-navigation" aria-label="Engineering tools">
-              {engineeringTabs.map(tab => <button key={tab.id} disabled={updating} className="nav-item pl-6 disabled:opacity-45" aria-current={activeTab === tab.id ? 'page' : undefined} onClick={() => selectTab(tab.id)}>{tab.label}</button>)}
-              <a className="nav-item pl-6" href="/integration-manual" target="_blank" rel="noreferrer">Integration guide</a>
+              {engineeringTabs.map(tab => <button key={tab.id} disabled={updating} className="nav-item pl-6 disabled:opacity-45" aria-current={!guideOpen && activeTab === tab.id ? 'page' : undefined} onClick={() => selectTab(tab.id)}>{tab.label}</button>)}
             </nav>}
           </div>
           <div className="mt-auto hidden px-5 py-6 lg:block">
@@ -201,6 +235,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
             )}
           </div>}
           <main id="main-content" ref={mainRef} tabIndex={-1} className="relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none">
+          {guideOpen && (
+            <React.Suspense fallback={<div role="status" className="p-6">Loading integration guide…</div>}>
+              <IntegrationGuide onClose={closeGuide} />
+            </React.Suspense>
+          )}
+          <div hidden={guideOpen} className="h-full min-w-0">
           {activeTab === 8 && props.gen2 && <Gen2Tab reader={props.gen2} tags={props.tags} connected={props.status === 'connected'} version={props.settings.version} locked={operationActive || props.isFileTransferring} />}
           {activeTab === 7 && props.firmware && <FirmwareUpgradeTab firmware={props.firmware} status={props.status} settings={props.settings} operationBusy={props.isScanning || props.isLocating || props.isBatchSaving || props.isFileTransferring || props.commandPending || props.writeStatus === 'pending' || props.settingsActivity !== null} onConnect={props.onConnect} />}
           {scanTab && (
@@ -312,6 +352,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
               transferProgress={props.transferProgress}
             />
           )}
+          </div>
           </main>
         </div>
         <Notification notice={notice} onDismiss={dismiss} />

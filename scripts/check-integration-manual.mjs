@@ -4,34 +4,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { plain, readCommands } from '../components/guide/commands.mjs';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
 // Documentation checks, not firmware qualification. --update refreshes the
 // inspectable catalogue; prose changes still require a human/source review.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
-const manualPath = 'public/integration-manual/index.html';
+const manualPath = 'docs/integration-manual.html';
 const cataloguePath = 'public/integration-manual/api-reference.json';
 const html = read(manualPath);
 const dom = new JSDOM(html);
 const document = dom.window.document;
-const rows = [...document.querySelectorAll('#command-table tbody tr')];
-const plain = element => element.textContent.replace(/\s+/g, ' ').trim();
-const commands = rows.map(row => {
-  const cells = row.querySelectorAll('td');
-  const label = cells[0].querySelector('code').textContent;
-  const names = label === 'SF custom' ? ['SF'] : label.split(/\s*\/\s*/);
-  const examples = [];
-  for (const element of cells[1].querySelectorAll('code.payload')) {
-    for (const raw of element.textContent.split('\n')) {
-      const direction = raw.startsWith('RX:') ? 'receive' : 'send';
-      const value = raw.replace(/^(RX|TX):\s*/, '').trim();
-      examples.push({ direction, payload: value.startsWith('{') ? JSON.parse(value) : value });
-    }
-  }
-  if (names.includes('live_tags')) examples.forEach(example => { example.direction = 'receive'; });
-  return { names, label, category: row.dataset.group, support: plain(cells[0].querySelector('.tag')), examples, contract: plain(cells[2]) };
-});
+const commands = readCommands(document);
 const documentedCommands = new Set(commands.flatMap(command => command.names));
 const ids = [...document.querySelectorAll('[id]')].map(element => element.id);
 assert.equal(new Set(ids).size, ids.length, 'Duplicate HTML IDs');
@@ -102,7 +87,7 @@ assert.equal(uuids.length, 9, 'Expected RFID service/3 characteristics and OTA s
 const catalogue = {
   schema: 1, product: 'NHR10-C', hardware: 'REV-C', protocolVersion: 1,
   scope: 'Client source API catalogue. Not an HTTP/OpenAPI server or proof of firmware/hardware support.',
-  manual: '/integration-manual', sourceSnapshot: '2026-10-02',
+  manual: '/integration-manual', sourceSnapshot: '2026-12-31',
   repository: 'https://github.com/mickeykhuongtran/NHR10',
   commands, features, uuids, sourceApi, types, sources: sourceHashes,
 };
@@ -146,5 +131,5 @@ assert(closed.every(detail => !detail.open));
 assert.deepEqual(errors, []);
 live.window.close();
 const config = JSON.parse(read('vercel.json'));
-for (const route of ['/integration-manual', '/integration-manual/']) assert(config.rewrites.some(rule => rule.source === route && rule.destination === '/integration-manual/index.html'));
+for (const route of ['/integration-manual', '/integration-manual/', '/integration-manual/index.html']) assert(config.rewrites.some(rule => rule.source === route && rule.destination === '/index.html'));
 console.log(JSON.stringify({ commandEntries: commands.length, sourceCommandNames: commandLiterals.size, blePublicMethods: publicBleMethods.length, features: features.length, sourceFiles: sourceHashes.length, uuids: uuids.length, anchors: 'passed', searchAndCopy: 'passed', print: 'passed', catalogue: 'current' }, null, 2));

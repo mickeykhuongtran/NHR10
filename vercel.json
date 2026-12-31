@@ -1,7 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    { "source": "/integration-manual", "destination": "/integration-manual/index.html" },
-    { "source": "/integration-manual/", "destination": "/integration-manual/index.html" }
+    { "source": "/integration-manual", "destination": "/index.html" },
+    { "source": "/integration-manual/", "destination": "/index.html" },
+    { "source": "/integration-manual/index.html", "destination": "/index.html" }
   ]
 }

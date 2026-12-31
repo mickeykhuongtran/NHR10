@@ -6,8 +6,8 @@ import react from '@vitejs/plugin-react';
 const integrationManualRoute = (): Plugin => {
     const mount = (server: ViteDevServer | PreviewServer) => {
       server.middlewares.use((req, _res, next) => {
-        const match = req.url?.match(/^\/integration-manual\/?(\?.*)?$/);
-        if (match) req.url = `/integration-manual/index.html${match[1] ?? ''}`;
+        const match = req.url?.match(/^\/integration-manual(?:\/index\.html|\/)?(\?.*)?$/);
+        if (match) req.url = `/index.html${match[1] ?? ''}`;
         next();
       });
     };

@@ -1,8 +1,8 @@
 # Nextwaves NHR-10 RFID Bluetooth Integration Manual
 
-The **[NHR10-C API/SDK integration reference](public/integration-manual/index.html)** is served at **`/integration-manual`** in development, preview and Vercel deployments. It covers connection setup, SDK calls, BLE payloads/replies, required call sequences and optional OTA. Full source signatures and types are in the [API catalogue](public/integration-manual/api-reference.json); native adapters are implemented separately.
+Open **Integration guide** in the main dock or **More → Integration guide** on mobile. The reader connection, running scan and current screen remain in the controller. Browse the SDK chapters or search 40 BLE command groups with **/**. Copying a sample does not send it to the reader. Use **Back to controller** or **Esc** to return. The direct URL is `/integration-manual` and topic links such as `/integration-manual#SCN` also work on reload.
 
-After changing protocol or documented source APIs, run `node scripts/check-integration-manual.mjs --update` to refresh the catalogue and source hashes, then `node scripts/check-integration-manual.mjs` to check coverage. Review and update the prose when a source hash changes; catalogue generation alone does not update the manual's explanations.
+The [offline manual](docs/integration-manual.html) supplies both the in-app chapters and the BLE examples. The guide is loaded on demand. The [API catalogue](public/integration-manual/api-reference.json) includes client signatures and types. Run `node scripts/check-integration-manual.mjs --update` after changing documented sources, review prose and sample replies against the firmware, then run `node scripts/check-integration-manual.mjs`. Repackage `public/integration-manual.zip` with the manual as `integration-manual/index.html` alongside `integration-manual/api-reference.json` for offline readers.
 
 I’m sharing this guide to help developers understand how to operate the current web app and integrate its RFID Bluetooth control logic into other apps or platforms.
 

@@ -29,3 +29,10 @@
 - **Implementer** Mickey Khuong.
 - **Purpose and files** Trim a whitespace-only line in public/integration-manual/index.html, refresh public/integration-manual.zip and record in docs/Worktrees.md.
 - **Impact and validation** Formatting only. Verified the archive contents, guide checks and final build after cleanup. No additional controller changes.
+
+### 31/12/2026 16:19:03 +07:00 (Asia/Ho_Chi_Minh) - Integrate the BLE and SDK guide in NHR Controller
+
+- **Implementer** Mickey Khuong.
+- **Purpose and files** Replace new-tab links with an in-controller Integration guide in components/dashboard/DashboardLayout.tsx and components/guide/. Preserve /integration-manual and older links in vite.config.ts and vercel.json. Share the command parser with scripts/check-integration-manual.mjs. Move the standalone source to docs/integration-manual.html, refresh public/integration-manual/api-reference.json and public/integration-manual.zip, and update README.md, docs/Worktrees.md, tests/controller.test.tsx and tests/integration-guide.test.tsx.
+- **Impact** The current screen stays mounted. Active scans retain a stop control. Firmware transfers keep the updater in front. The guide has five chapters, 40 searchable BLE entries, separate request and response examples, topic links, copy, print and offline downloads. Opening the guide and copying examples send no reader commands. The connection protocol and firmware are unchanged.
+- **Validation and limits** TypeScript, 203 tests in 18 suites, catalogue validation, offline ZIP comparison and production build passed. Chrome preview covered ten viewport widths from 320 to 1920 px, all entries, navigation history, deep links, copy, a simulated live scan and stop with results retained. No physical reader or phone was used. The existing mixed-mode version check still recognizes only mix builds. A simulated ble.3 connection exposed EPC and TID without GMIX.

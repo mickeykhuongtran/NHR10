@@ -5,7 +5,7 @@
   "protocolVersion": 1,
   "scope": "Client source API catalogue. Not an HTTP/OpenAPI server or proof of firmware/hardware support.",
   "manual": "/integration-manual",
-  "sourceSnapshot": "2026-10-02",
+  "sourceSnapshot": "2026-12-31",
   "repository": "https://github.com/mickeykhuongtran/NHR10",
   "commands": [
     {
@@ -127,9 +127,20 @@
             "words": 6,
             "duration_ms": 4000
           }
+        },
+        {
+          "direction": "send",
+          "payload": {
+            "cmd": "SCN",
+            "mode": "mixed",
+            "mem": 3,
+            "ptr": 0,
+            "words": 1,
+            "duration_ms": 4000
+          }
         }
       ],
-      "contract": "Live and Batch accept optional prefix (1–16 hex bytes), power, q, session, tf and goal limits. First goal wins. Batch replaces the latest file when saved. Advanced TID and mixed are Live-only with 1–8 words. Use mem 2 for TID or 3 for User in mixed. Wait for X or XB after the start reply."
+      "contract": "Live and Batch support an EPC prefix, temporary RF settings and stop limits. The first limit reached ends the session. Batch replaces the previous file after saving. TID and mixed scans run live and read 1–8 words. Use mem 2 for TID or 3 for User. Wait for X or XB after the start reply."
     },
     {
       "names": [
@@ -1792,7 +1803,7 @@
     },
     {
       "path": "components/dashboard/DashboardLayout.tsx",
-      "sha256": "6c888c1b90859a8f7d03ac6f1d20c8db6ae34446611dd3c47252360e28044c86"
+      "sha256": "f065bb60f1067a66c73425a534009969f4ad4f2911be6b471d9bb7e056fc80c0"
     },
     {
       "path": "components/dashboard/DebugTab.tsx",
@@ -1952,7 +1963,7 @@
     },
     {
       "path": "vite.config.ts",
-      "sha256": "72dc2ae97d52d4e5b149bf3215ae79a6caae81613cec2b714388ed6fec21ea6d"
+      "sha256": "4421fa542c09f6d402f8d1005cffc47ebacf92ea2d15669eb19669e7c9cb82ac"
     }
   ]
 }
