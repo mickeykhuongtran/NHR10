@@ -1803,15 +1803,15 @@
     },
     {
       "path": "components/dashboard/DashboardLayout.tsx",
-      "sha256": "f065bb60f1067a66c73425a534009969f4ad4f2911be6b471d9bb7e056fc80c0"
+      "sha256": "f59f1f6b5b407697f058f63cc8528c06a6d2fed3ff40ce773ed4bde12b7fb067"
     },
     {
       "path": "components/dashboard/DebugTab.tsx",
-      "sha256": "d9e3797fa916f392b0bec1d96622741d6d0380269437ab5d872bd6b6ef32b633"
+      "sha256": "edc504fd736ed652acee73817734e98905f983d6e8a29de12815b8fba9df7642"
     },
     {
       "path": "components/dashboard/FirmwareUpgradeTab.tsx",
-      "sha256": "3b6f264d713d67bf4dc3d2b9285ef03f35b57b876e520b33d2f70f051bcb86d1"
+      "sha256": "06d2076c8fadf484d392f05a67c520dcf9d54fdde51c56e65c0ede85908e4f69"
     },
     {
       "path": "components/dashboard/Gen2Tab.tsx",
@@ -1819,15 +1819,15 @@
     },
     {
       "path": "components/dashboard/HistoryTab.tsx",
-      "sha256": "410f10f7bda6f2ad51b8ec90fd96c8d8277d3a653bb5a8566998e4d292ad2e56"
+      "sha256": "ce36c323a2749f8277729109a5c1db275d048777087ae350696df56c087abcd2"
     },
     {
       "path": "components/dashboard/LocateTab.tsx",
-      "sha256": "9498e98716027183d4e43512608784e09b6430cba1b24a060eaab8da3673944a"
+      "sha256": "e03c26c2f8eabad2414753dfdb9e7fff85fa4c778f3c7648876835add14e980f"
     },
     {
       "path": "components/dashboard/OperationsTab.tsx",
-      "sha256": "5937ade38dbb57b54c4e0c7b9bd6d95dcc2cc4d428e4ff9ef048bba142f399f0"
+      "sha256": "95ca57adc0706a8ae6c37c9bd03d207242dc14fa8802f9c7281408e5732b655d"
     },
     {
       "path": "components/dashboard/PageHeader.tsx",
@@ -1843,11 +1843,11 @@
     },
     {
       "path": "components/dashboard/ScannerTab.tsx",
-      "sha256": "3072a8249e0b28601b0bb25b31703110dd3084991636740a646a3c4f97277bd9"
+      "sha256": "8b9c9ef728b80794f190f09406980ff44249d80f292df4a1cce7d104ff7b536a"
     },
     {
       "path": "components/dashboard/SettingsTab.tsx",
-      "sha256": "07264d78ae500825325ae62d1b3eeec8b00dddc2591378f0184b6cca08f8bf6a"
+      "sha256": "abccf4de72e66e615e0fe6db9543bbdf79bfabfa47d66788bb63201dc1d2ff5b"
     },
     {
       "path": "components/dashboard/TimedInventory.tsx",
@@ -1855,7 +1855,7 @@
     },
     {
       "path": "components/dashboard/TopBar.tsx",
-      "sha256": "dbef4ea6f9ab309fac8bade1947a51ec568c9d0e8c230c210bb1d8e0dbb5d34f"
+      "sha256": "8721a9dc0b29252e07c86bfc3a5a6f22119f545b887c3f7d2750cdf289373f39"
     },
     {
       "path": "docs/firmware-upgrade.md",

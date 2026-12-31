@@ -10,6 +10,29 @@ module.exports = {
   ],
   theme: {
     extend: {
+      // Keep the component utilities and their hover/opacity variants theme-aware.
+      backgroundColor: {
+        white: 'var(--surface)',
+        slate: { 50: 'rgb(var(--tint-rgb) / <alpha-value>)', 100: 'var(--inset)' },
+        blue: { 50: 'rgb(var(--tint-rgb) / <alpha-value>)', 600: 'var(--action)' },
+        amber: { 50: 'var(--warn-bg)' },
+        red: { 50: 'var(--error-bg)' },
+        emerald: { 50: 'rgb(var(--success-tint) / <alpha-value>)' },
+      },
+      textColor: {
+        slate: { 400: 'var(--muted)', 500: 'var(--muted)', 600: 'var(--muted)', 700: 'var(--ink)', 800: 'var(--navy)', 900: 'var(--navy)' },
+        blue: { 600: 'var(--blue)', 700: 'var(--blue)', 900: 'var(--navy)' },
+        amber: { 700: 'var(--warn)', 900: 'var(--warn)' },
+        emerald: { 600: 'var(--success)', 700: 'var(--success)', 800: 'var(--success)' },
+        red: { 600: 'var(--error)', 700: 'var(--error)' },
+      },
+      borderColor: {
+        slate: { 100: 'var(--line)', 200: 'var(--line)' },
+        blue: { 100: 'var(--line)', 200: 'var(--control-line)', 500: 'var(--sky)' },
+        amber: { 200: 'color-mix(in srgb, var(--warn) 40%, var(--surface))' },
+        red: { 200: 'color-mix(in srgb, var(--error) 40%, var(--surface))' },
+        emerald: { 200: 'color-mix(in srgb, var(--success) 40%, var(--surface))' },
+      },
       fontFamily: {
         sans: ['-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'Inter', 'sans-serif'],
         mono: ['SFMono-Regular', 'SF Mono', 'Roboto Mono', 'Roboto', 'monospace'],

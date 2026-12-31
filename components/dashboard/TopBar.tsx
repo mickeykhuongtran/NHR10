@@ -1,10 +1,29 @@
 import React from 'react';
-import { BatteryCharging, BatteryMedium } from 'lucide-react';
+import { BatteryCharging, BatteryMedium, Moon, Sun } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { ConnectionStatus, Settings } from '../../types';
 import { isBatteryCharging } from '../../utils/battery';
 import { formatDeviceDisplayName } from '../../utils/deviceIdentity';
 import logoUrl from '../../logo/nws_logo.png';
+
+function ThemeToggle() {
+  const [dark, setDark] = React.useState(() => document.documentElement.dataset.theme === 'dark');
+  const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  const toggle = () => {
+    const theme = dark ? 'light' : 'dark';
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#eff6fd' : '#111e2d');
+    setDark(!dark);
+    try {
+      localStorage.setItem('nhr.controller.theme', theme);
+    } catch { /* The choice still works for the current page. */ }
+  };
+  return (
+    <button type="button" className="theme-toggle" onClick={toggle} aria-label={label} title={label}>
+      {dark ? <Sun size={19} aria-hidden /> : <Moon size={19} aria-hidden />}
+    </button>
+  );
+}
 
 interface TopBarProps {
   status: ConnectionStatus;
@@ -34,9 +53,10 @@ export const TopBar: React.FC<TopBarProps> = ({ status, settings, onConnect, onD
           <p className="text-sm font-semibold tracking-tight text-slate-900">NHR CONTROLLER</p>
         </div>
       </div>
+      <ThemeToggle />
       <div className="flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto sm:justify-end">
         {connected && <span className="hidden max-w-[180px] truncate text-sm text-slate-600 md:block" title={settings.deviceCanonicalId}>{name}</span>}
-        <span className={`status-pill ${connected ? 'online' : ''}`}><span className="status-dot" />{statusLabel}</span>
+        <span className={`status-pill ${connected ? 'online' : status === 'error' ? 'failed' : ''}`}><span className="status-dot" />{statusLabel}</span>
         {connected && (
           <span className={`inline-flex items-center gap-1.5 text-sm ${fresh && battery.protectionState !== 'normal' ? 'text-red-600' : 'text-slate-500'}`} title={batteryTitle}>
             <BatteryIcon size={17} />{fresh ? `${battery.visualPercent}%` : '—'}

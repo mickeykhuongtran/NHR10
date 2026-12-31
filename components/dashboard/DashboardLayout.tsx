@@ -162,12 +162,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
   const readerBusy = Boolean(props.gen2 && props.gen2.stage !== 'idle');
   const deviceBusy = lab || updating || readerBusy || props.commandPending || props.writeStatus === 'pending' || props.settingsActivity !== null;
   const operationActive = props.isScanning || props.isLocating || props.isBatchSaving || deviceBusy;
-  const operationLabel = lab ? 'FCC LAB · Reader controls locked. Exit LAB in the Windows console.' : props.settingsActivity ? `${props.settingsActivity.phase} ${props.settingsActivity.title}…` : props.commandPending ? 'Waiting for device command…' : props.writeStatus === 'pending' ? 'Waiting for write confirmation…' : props.isBatchSaving ? 'Saving batch data on device…' : props.isFileTransferring ? 'Downloading saved data…' : props.isLocating ? 'Finding a tag' : props.isScanning ? (props.activeScanType === 'batch' ? 'Batch active' : 'Scanning') : props.status === 'connected' ? (fcc ? 'NORMAL · US band · 24 dBm maximum' : 'Device ready') : props.status === 'connecting' ? 'Connecting to the reader…' : 'Connect your reader to begin';
+  const operationLabel = lab ? 'FCC LAB · Reader controls locked. Exit LAB in the Windows console.' : props.settingsActivity ? `${props.settingsActivity.phase} ${props.settingsActivity.title}…` : props.commandPending ? 'Waiting for device command…' : props.writeStatus === 'pending' ? 'Waiting for write confirmation…' : props.isBatchSaving ? 'Saving batch data on device…' : props.isFileTransferring ? 'Downloading saved data…' : props.isLocating ? 'Finding a tag' : props.isScanning ? (props.activeScanType === 'batch' ? 'Batch active' : 'Scanning') : props.status === 'connected' ? (fcc ? 'NORMAL · US band · 24 dBm maximum' : 'Device ready') : '';
   const showStop = (props.isLocating && (guideOpen || activeTab !== 2)) ||
     (props.isScanning && (guideOpen || activeTab !== 1));
 
   // Leave cross-tab stops and lab restrictions in their own bar.
-  const showActivityBar = guideOpen ? operationActive || props.isFileTransferring : !scanTab || showStop || lab || updating;
+  const showActivityBar = guideOpen
+    ? operationActive || props.isFileTransferring
+    : showStop || lab || updating || (!scanTab && (operationActive || props.isFileTransferring || fcc));
   const activity = updating ? 'Firmware update in progress · Device controls paused'
     : props.gen2?.stage && props.gen2.stage !== 'idle' ? ({
         checking: 'Checking reader…', reading: 'Reading memory…', starting: 'Starting scan…', scanning: 'Scanning',
@@ -242,7 +244,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
           )}
           <div hidden={guideOpen} className="h-full min-w-0">
           {activeTab === 8 && props.gen2 && <Gen2Tab reader={props.gen2} tags={props.tags} connected={props.status === 'connected'} version={props.settings.version} locked={operationActive || props.isFileTransferring} />}
-          {activeTab === 7 && props.firmware && <FirmwareUpgradeTab firmware={props.firmware} status={props.status} settings={props.settings} operationBusy={props.isScanning || props.isLocating || props.isBatchSaving || props.isFileTransferring || props.commandPending || props.writeStatus === 'pending' || props.settingsActivity !== null} onConnect={props.onConnect} />}
+          {activeTab === 7 && props.firmware && <FirmwareUpgradeTab firmware={props.firmware} status={props.status} settings={props.settings} operationBusy={props.isScanning || props.isLocating || props.isBatchSaving || props.isFileTransferring || props.commandPending || props.writeStatus === 'pending' || props.settingsActivity !== null} />}
           {scanTab && (
             <ScannerTab
               activity={!showActivityBar && props.status === 'connected' ? activity : undefined}
@@ -324,7 +326,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
               isBatchSaving={props.isBatchSaving}
               batchSaveInfo={props.batchSaveInfo}
               isConnected={props.status === 'connected'}
-              onConnect={props.onConnect}
             />
           )}
 
@@ -342,7 +343,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = (props) => {
             <DebugTab
               settings={props.settings}
               status={props.status}
-              onConnect={props.onConnect}
               onShowPopup={props.onShowPopup}
               isBusy={operationActive || props.isFileTransferring}
               logs={props.logs}

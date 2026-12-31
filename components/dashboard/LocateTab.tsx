@@ -39,7 +39,6 @@ export const LocateTab: React.FC<LocateTabProps> = ({ isConnected, isBusy, tags,
           <p className="mt-3 text-sm leading-6 text-slate-500">Use Find tag from scan results to fill this field automatically.</p>
         </div>
         <Button fullWidth className="mt-5" variant={isLocating ? 'danger' : 'primary'} onClick={() => void run()} disabled={!isConnected || pending || (!isLocating && (!valid || isBusy))}>{isLocating ? 'Stop finding' : 'Start finding'}</Button>
-        {!isConnected && <p className="mt-3 text-sm text-slate-500">Connect your reader to begin.</p>}
       </section>
       <section className="flex min-h-[360px] flex-col rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
         <p className="eyebrow">02 · Follow the signal</p>

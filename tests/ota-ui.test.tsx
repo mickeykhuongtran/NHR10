@@ -7,7 +7,7 @@ import { initialUpdateState } from '../services/firmwareUpdateService';
 import { testInfo } from './ota-fixtures';
 let container: HTMLDivElement, root: ReturnType<typeof createRoot>, firmware: FirmwareUpdate;
 const settings: any = { version: testInfo.fw, deviceCanonicalId: testInfo.id, deviceName: 'NHR10 Reader' };
-const render = () => act(() => root.render(<FirmwareUpgradeTab firmware={firmware} status={firmware.state.active ? 'updating' : 'connected'} settings={settings} operationBusy={false} onConnect={vi.fn()} />));
+const render = () => act(() => root.render(<FirmwareUpgradeTab firmware={firmware} status={firmware.state.active ? 'updating' : 'connected'} settings={settings} operationBusy={false} />));
 beforeEach(() => {
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
   firmware = { state: { ...initialUpdateState }, pkg: null, loading: false, packageError: '', releaseConfigured: false, isActive: vi.fn(), clearPackage: vi.fn(), selectFile: vi.fn(), loadRelease: vi.fn(), prepare: vi.fn(), install: vi.fn(), cancel: vi.fn(), downloadDiagnostics: vi.fn() };

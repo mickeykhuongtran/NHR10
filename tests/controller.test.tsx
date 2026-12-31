@@ -49,6 +49,49 @@ const fixture = (): React.ComponentProps<typeof DashboardLayout> => ({
   isFileTransferring: false, transferProgress: 0, transferStatus: 'idle', onApplyPreset: vi.fn(), onShowPopup: vi.fn(),
 });
 
+it('keeps one connection action in the header and the Batch controls inside the table panel', () => {
+  const props = fixture();
+  render(<DashboardLayout {...props} status="disconnected" />);
+  for (const label of ['Find a tag', 'Write EPC', 'Saved data', 'Diagnostics']) {
+    if (label === 'Diagnostics') act(() => button('Advanced').click());
+    act(() => buttons().find(b => b.textContent?.includes(label))!.click());
+    expect(buttons().filter(b => b.textContent === 'Connect device')).toHaveLength(1);
+    expect(container.querySelector('main')?.textContent).not.toMatch(/Connect (your|the) reader|Batch workflow/);
+    expect(container.querySelector('[aria-label="Device activity"]')).toBeNull();
+  }
+  act(() => buttons().find(b => b.textContent?.includes('Saved data'))!.click());
+  render(<DashboardLayout {...props} status="error" />);
+  expect(button('Try again')).toBeTruthy();
+  expect(buttons().some(b => b.textContent === 'Connect device')).toBe(false);
+  expect(button('Get saved data').disabled).toBe(true);
+  render(<DashboardLayout {...props} status="connected" />);
+  expect(button('Get saved data').closest('section')?.textContent).toContain('Batch inventory');
+  act(() => button('Get saved data').click());
+  expect(props.onFetchHistory).toHaveBeenCalledTimes(1);
+});
+
+it('switches theme without replacing the EPC form or changing the connection', () => {
+  const props = fixture();
+  render(<DashboardLayout {...props} />);
+  act(() => buttons().find(b => b.textContent?.includes('Write EPC'))!.click());
+  const epc = container.querySelector<HTMLInputElement>('main input')!;
+  fill(epc, 'AABB0101');
+  const mode = (name: string) => container.querySelector<HTMLButtonElement>('button[aria-label="Switch to ' + name + ' mode"]')!;
+  try {
+    act(() => mode('dark').click());
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(localStorage.getItem('nhr.controller.theme')).toBe('dark');
+    expect(container.querySelector('main input')).toBe(epc);
+    expect(epc.value).toBe('AABB0101');
+    act(() => mode('light').click());
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(props.onConnect).not.toHaveBeenCalled();
+  } finally {
+    delete document.documentElement.dataset.theme;
+    localStorage.removeItem('nhr.controller.theme');
+  }
+});
+
 it('starts with the EPC inventory focused and keeps optional guidance and engineering tools collapsed', () => {
   render(<DashboardLayout {...fixture()} />);
   expect(container.querySelector('h1')?.textContent).toBe('Live EPC inventory');

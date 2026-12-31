@@ -10,7 +10,6 @@ interface DebugTabProps {
   settings: Settings;
   status: ConnectionStatus;
   isBusy: boolean;
-  onConnect: () => void;
   onDownloadHistory: () => void;
   onClearLogs: () => void;
   onShowPopup: (content: string, time: number, beep: boolean) => void;
@@ -18,7 +17,7 @@ interface DebugTabProps {
   transferProgress: number;
 }
 
-export const DebugTab: React.FC<DebugTabProps> = ({ logs, settings, status, isBusy, onConnect, onDownloadHistory, onClearLogs, onShowPopup }) => {
+export const DebugTab: React.FC<DebugTabProps> = ({ logs, settings, status, isBusy, onDownloadHistory, onClearLogs, onShowPopup }) => {
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [follow, setFollow] = useState(true);
@@ -52,7 +51,7 @@ export const DebugTab: React.FC<DebugTabProps> = ({ logs, settings, status, isBu
     <PageHeader titleInDock title="Diagnostics" actions={<Button variant="outline" onClick={onDownloadHistory}>Export service report</Button>} />
     <section className="shrink-0 rounded-xl border border-slate-200 bg-white p-5">
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-base font-semibold">{settings.deviceName || 'NHR-10 reader'}</h2><p className="mt-1 text-xs text-slate-500">Live device information · Battery estimate follows device telemetry</p></div>
-        <Button variant="outline" disabled={pending || isBusy || status === 'connecting'} onClick={connected ? () => void run(() => bleService.getSettings()) : onConnect}>{connected ? 'Refresh device info' : status === 'connecting' ? 'Connecting…' : 'Connect device'}</Button>
+        {connected && <Button variant="outline" disabled={pending || isBusy} onClick={() => void run(() => bleService.getSettings())}>Refresh device info</Button>}
       </div>
       <dl className="mt-5 grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">{telemetry.map(([label, value]) => <div key={label}><dt className="text-xs text-slate-400">{label}</dt><dd className="mt-1 break-all font-mono text-sm text-slate-700">{value}</dd></div>)}</dl>
     </section>
@@ -72,11 +71,11 @@ export const DebugTab: React.FC<DebugTabProps> = ({ logs, settings, status, isBu
         <input aria-label="Search communication log" className="min-w-0 flex-1 rounded-md border border-slate-200 px-3 py-2 text-sm" placeholder="Search log…" value={query} onChange={e => setQuery(e.target.value)} />
         <label className="flex items-center gap-2 text-xs text-slate-500"><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} />Follow latest</label>
       </div>
-      <div ref={scrollRef} className="min-h-[220px] flex-1 overflow-y-auto bg-[#111827] p-4 font-mono text-xs leading-6" aria-label="Device communication events">
-        {!visibleLogs.length && <p className="py-10 text-center text-slate-400">{logs.length ? 'No events match your filter.' : 'Connect the reader, then perform an operation to record diagnostic events.'}</p>}
-        {visibleLogs.map((log, index) => <div key={`${log.timestamp}:${index}`} className="flex items-start gap-3 border-b border-white/5 py-1"><time className="shrink-0 text-slate-500">{new Date(log.timestamp).toLocaleTimeString([], { hour12: false })}</time><span className={`w-10 shrink-0 uppercase ${log.type === 'error' ? 'text-red-400' : log.type === 'tx' ? 'text-blue-400' : log.type === 'rx' ? 'text-emerald-400' : 'text-slate-400'}`}>{log.type}</span><span className={`min-w-0 break-all ${log.type === 'error' ? 'text-red-300' : 'text-slate-200'}`}>{log.message}</span></div>)}
+      <div ref={scrollRef} className="min-h-[220px] flex-1 overflow-y-auto bg-slate-50 p-4 font-mono text-xs leading-6" aria-label="Device communication events">
+        {!visibleLogs.length && <p className="py-10 text-center text-slate-400">{logs.length ? 'No events match your filter.' : 'No device events yet.'}</p>}
+        {visibleLogs.map((log, index) => <div key={`${log.timestamp}:${index}`} className="flex items-start gap-3 border-b border-slate-200 py-1"><time className="shrink-0 text-slate-500">{new Date(log.timestamp).toLocaleTimeString([], { hour12: false })}</time><span className={`w-10 shrink-0 uppercase ${log.type === 'error' ? 'text-red-700' : log.type === 'tx' ? 'text-blue-700' : log.type === 'rx' ? 'text-emerald-700' : 'text-slate-400'}`}>{log.type}</span><span className={`min-w-0 break-all ${log.type === 'error' ? 'text-red-700' : 'text-slate-800'}`}>{log.message}</span></div>)}
       </div>
     </section>
-    <p className="shrink-0 text-xs leading-5 text-slate-500">For service: connect the reader → reproduce the issue → export the service report. The report includes device identity, configuration, telemetry, and the retained communication log.</p>
+    <p className="shrink-0 text-xs leading-5 text-slate-500">For support, reproduce the issue and export the service report.</p>
   </div>;
 };

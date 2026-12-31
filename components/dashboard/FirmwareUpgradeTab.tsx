@@ -8,8 +8,8 @@ import { Button } from '../ui/Button';
 
 const sizeLabel = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(2)} MB` : `${(bytes / 1024).toFixed(1)} KB`;
 const timeLabel = (seconds: number | null) => seconds === null ? '—' : `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`;
-interface Props { firmware: FirmwareUpdate; status: ConnectionStatus; settings: Settings; operationBusy: boolean; onConnect(): void }
-export function FirmwareUpgradeTab({ firmware, status, settings, operationBusy, onConnect }: Props) {
+interface Props { firmware: FirmwareUpdate; status: ConnectionStatus; settings: Settings; operationBusy: boolean }
+export function FirmwareUpgradeTab({ firmware, status, settings, operationBusy }: Props) {
   const [transport, setTransport] = useState<OtaTransportKind>('ble');
   const [engineering, setEngineering] = useState(false);
   const [allowDowngrade, setAllowDowngrade] = useState(false);
@@ -70,7 +70,6 @@ export function FirmwareUpgradeTab({ firmware, status, settings, operationBusy, 
                 <span className="flex items-center gap-2 text-sm font-medium text-slate-800"><option.icon size={17} />{option.title}</span><span className="mt-2 block text-xs leading-5 text-slate-500">{option.supported ? option.detail : 'Unavailable in this browser.'}</span>
               </button>)}
           </div>
-          {transport === 'ble' && status !== 'connected' && <div className="mt-4 flex flex-wrap items-center gap-3"><Button variant="outline" onClick={onConnect} disabled={!bleSupported || status === 'connecting'}>{status === 'connecting' ? 'Connecting…' : 'Connect reader'}</Button><p className="text-xs text-slate-500">Connect using the controller Bluetooth picker.</p></div>}
           {transport === 'usb' && <p className="mt-4 text-xs leading-5 text-slate-500">Requires WebUSB firmware and WinUSB on Windows. Select the same reader if Bluetooth is connected.</p>}
           <div className="mt-5 border-t border-slate-100 pt-5"><Button onClick={prepare} disabled={!pkg || loading || operationBusy || status === 'connecting' || (transport === 'ble' ? status !== 'connected' || !bleSupported : !usbSupported)}>Prepare & review<ArrowRight size={16} /></Button>
             <p className="mt-3 text-xs leading-5 text-slate-500">{operationBusy ? 'Stop scanning or finding, and finish saving, writing or transferring data before preparing an update.' : 'Device controls pause during review and installation.'}</p>

@@ -117,7 +117,7 @@ const ActionRow = ({ id, onGet, onSet, setDisabled = false, activity, locked }: 
   </div>;
 };
 
-const ACTIVE_CARD_STYLE: React.CSSProperties = { borderColor: '#93b4fa' };
+const ACTIVE_CARD_STYLE: React.CSSProperties = { borderColor: 'var(--sky)' };
 
 const SettingsCard = ({
   actionId,
@@ -145,7 +145,7 @@ const SettingsCard = ({
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-slate-700">{title}</h3>
-          {subtitle && <p className="mt-0.5 text-xs font-normal text-[#64748b]">{subtitle}</p>}
+          {subtitle && <p className="mt-0.5 text-xs font-normal text-slate-500">{subtitle}</p>}
         </div>
       </div>
       {children}
@@ -154,7 +154,7 @@ const SettingsCard = ({
 };
 
 const FieldLabel = ({ children }: { children: React.ReactNode }) => (
-  <label htmlFor={'setting-' + String(children).toLowerCase().replace(/[^a-z0-9]+/g, '-')} className="mb-1 block text-sm font-medium text-[#64748b]">{children}</label>
+  <label htmlFor={'setting-' + String(children).toLowerCase().replace(/[^a-z0-9]+/g, '-')} className="mb-1 block text-sm font-medium text-slate-500">{children}</label>
 );
 
 const SelectField = ({ id, onChange, options, value }: {
@@ -296,6 +296,7 @@ export const SettingsTab = React.memo(function SettingsTab({ isConnected, isBusy
     return '';
   }, [customCount, customEndKHz, customSpace, customStartKHz, safeCustom]);
   const deviceNameValidation = useMemo(() => validateBleDeviceName(deviceName), [deviceName]);
+  const showNameError = !deviceNameValidation.valid && (isConnected || !!deviceName);
   const handleRegionChange = (value: RegionBandSelection) => {
     setRegionSelection(value);
     setRange(false);
@@ -325,18 +326,18 @@ export const SettingsTab = React.memo(function SettingsTab({ isConnected, isBusy
             <button
               type="button"
               aria-label="Decrease RF power" onClick={() => adjustPower(-1)}
-              className="h-11 w-11 rounded-md border border-[#2563eb]/22 bg-white/54 text-xl font-semibold text-slate-700 shadow-sm transition-colors hover:bg-white/82 sm:h-10 sm:w-10"
+              className="h-11 w-11 rounded-md border border-slate-200 bg-white text-xl font-semibold text-slate-700 shadow-sm transition-colors hover:bg-blue-50 sm:h-10 sm:w-10"
             >
               -
             </button>
-            <div className="min-w-[104px] rounded-lg border border-[#2563eb]/18 bg-white/48 px-3 py-2 text-center">
+            <div className="min-w-[104px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-center">
               <div className="font-mono text-3xl font-bold text-slate-800">{power}</div>
-              <div className="text-sm font-medium text-[#64748b]">dBm</div>
+              <div className="text-sm font-medium text-slate-500">dBm</div>
             </div>
             <button
               type="button"
               disabled={power >= maximumPower} aria-label="Increase RF power" onClick={() => adjustPower(1)}
-              className="h-11 w-11 rounded-md border border-[#2563eb]/22 bg-white/54 text-xl font-semibold text-slate-700 shadow-sm transition-colors hover:bg-white/82 sm:h-10 sm:w-10"
+              className="h-11 w-11 rounded-md border border-slate-200 bg-white text-xl font-semibold text-slate-700 shadow-sm transition-colors hover:bg-blue-50 sm:h-10 sm:w-10"
             >
               +
             </button>
@@ -356,16 +357,16 @@ export const SettingsTab = React.memo(function SettingsTab({ isConnected, isBusy
               type="text"
               id="setting-name" value={deviceName}
               onChange={(event) => setDeviceName(event.target.value)}
-              aria-invalid={!deviceNameValidation.valid}
+              aria-invalid={showNameError}
               autoComplete="off"
               spellCheck={false}
-              className={`${FIELD_CLASS} font-mono ${!deviceNameValidation.valid ? 'border-[#FF3B30]/60' : ''}`}
+              className={`${FIELD_CLASS} font-mono ${showNameError ? 'border-red-500' : ''}`}
             />
             <div className="mt-1.5 flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-xs font-semibold">
-              <span className={deviceNameValidation.valid ? 'text-[#527176]' : 'text-[#C32118]'}>
-                {deviceNameValidation.error ?? 'Applied after disconnect and the next advertising cycle'}
+              <span className={showNameError ? 'text-red-700' : 'text-slate-500'}>
+                {showNameError ? deviceNameValidation.error : 'Takes effect after disconnecting.'}
               </span>
-              <span className={`shrink-0 font-mono ${deviceNameValidation.byteLength > BLE_DEVICE_NAME_MAX_BYTES ? 'text-[#C32118]' : 'text-[#527176]'}`}>
+              <span className={`shrink-0 font-mono ${deviceNameValidation.byteLength > BLE_DEVICE_NAME_MAX_BYTES ? 'text-red-700' : 'text-slate-500'}`}>
                 {deviceNameValidation.byteLength}/{BLE_DEVICE_NAME_MAX_BYTES} UTF-8 bytes
               </span>
             </div>
@@ -419,10 +420,10 @@ export const SettingsTab = React.memo(function SettingsTab({ isConnected, isBusy
         </SettingsCard>
 
         <SettingsCard actionId="tag-focus" activeActionKey={activeActionKey} title="Tag Focus" subtitle="Singulation assist">
-          <div className="soft-surface relative grid grid-cols-2 rounded-md border border-[#2563eb]/24 p-1">
+          <div className="soft-surface relative grid grid-cols-2 rounded-md border border-slate-200 p-1">
             <span
               aria-hidden="true"
-              className="absolute bottom-1 left-1 top-1 rounded bg-[#eff6ff]/95  ring-1 ring-[#2563eb]/45 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              className="absolute bottom-1 left-1 top-1 rounded bg-white  ring-1 ring-blue-500/40 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
               style={tagFocusIndicatorStyle}
             />
             {[
@@ -434,7 +435,7 @@ export const SettingsTab = React.memo(function SettingsTab({ isConnected, isBusy
                 type="button"
                 aria-pressed={tagFocus === item.value} onClick={() => setTagFocus(item.value)}
                 className={`relative z-10 h-10 rounded text-xs font-bold transition-colors sm:h-9 ${
-                  tagFocus === item.value ? 'text-slate-800' : 'text-[#64748b] hover:text-slate-700'
+                  tagFocus === item.value ? 'text-slate-800' : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
                 {item.label}
@@ -457,13 +458,13 @@ export const SettingsTab = React.memo(function SettingsTab({ isConnected, isBusy
                 <RegionSelectField extended={extended} value={regionSelection} onChange={handleRegionChange} />}
             </div>
             <div className="flex items-end">
-              <label className="soft-surface flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-[#2563eb]/20 bg-white/58 px-2 text-xs font-bold text-[#52666B] sm:h-9">
+              <label className="soft-surface flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-2 text-xs font-bold text-slate-600 sm:h-9">
                 <input
                   type="checkbox"
                   disabled={a01}
                   checked={saveRegion}
                   onChange={(event) => setSaveRegion(event.target.checked)}
-                  className="h-4 w-4 accent-[#2563eb]"
+                  className="h-4 w-4 accent-[var(--blue)]"
                 />
                 Save
               </label>
@@ -497,7 +498,7 @@ export const SettingsTab = React.memo(function SettingsTab({ isConnected, isBusy
                   max={REGION_MAX_KHZ}
                   id="setting-start-freq-khz" value={customStartKHz}
                   onChange={(event) => setCustomStartKHz(normalizeRegionNumber(event.target.value, 0))}
-                  className={`${FIELD_CLASS} text-right font-mono ${customRegionError && (customStartKHz < REGION_MIN_KHZ || customStartKHz > REGION_MAX_KHZ) ? 'border-[#FF3B30]/60' : ''}`}
+                  className={`${FIELD_CLASS} text-right font-mono ${customRegionError && (customStartKHz < REGION_MIN_KHZ || customStartKHz > REGION_MAX_KHZ) ? 'border-red-500' : ''}`}
                 />
               </div>
               <div>
@@ -508,7 +509,7 @@ export const SettingsTab = React.memo(function SettingsTab({ isConnected, isBusy
                   max={61}
                   id="setting-count" value={customCount}
                   onChange={(event) => setCustomCount(normalizeRegionNumber(event.target.value, 1))}
-                  className={`${FIELD_CLASS} text-right font-mono ${customRegionError && (customCount < 1 || customCount > 61) ? 'border-[#FF3B30]/60' : ''}`}
+                  className={`${FIELD_CLASS} text-right font-mono ${customRegionError && (customCount < 1 || customCount > 61) ? 'border-red-500' : ''}`}
                 />
               </div>
               <div>
@@ -520,12 +521,12 @@ export const SettingsTab = React.memo(function SettingsTab({ isConnected, isBusy
                     max={255}
                     id="setting-space" value={customSpace}
                     onChange={(event) => setCustomSpace(normalizeRegionNumber(event.target.value, 1))}
-                    className={`${FIELD_CLASS} text-right font-mono ${customRegionError && (customSpace < 1 || customSpace > 255) ? 'border-[#FF3B30]/60' : ''}`}
+                    className={`${FIELD_CLASS} text-right font-mono ${customRegionError && (customSpace < 1 || customSpace > 255) ? 'border-red-500' : ''}`}
                   />
-                  <span className="shrink-0 text-xs font-bold text-[#64748b]">x125 kHz</span>
+                  <span className="shrink-0 text-xs font-bold text-slate-500">x125 kHz</span>
                 </div>
               </div>
-              <p className={`font-mono text-xs font-bold sm:col-span-3 ${customRegionError ? 'text-[#C32118]' : 'text-slate-800'}`}>
+              <p className={`font-mono text-xs font-bold sm:col-span-3 ${customRegionError ? 'text-red-700' : 'text-slate-800'}`}>
                 {customRegionError || `End ${customEndKHz} kHz (${formatFrequencyMHz(customEndKHz)}), step ${customStepKHz} kHz`}
               </p>
             </div>
@@ -599,19 +600,19 @@ export const SettingsTab = React.memo(function SettingsTab({ isConnected, isBusy
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div>
               <h3 className="text-sm font-semibold text-slate-700">Save Configuration</h3>
-              <p className="mt-0.5 text-xs font-normal text-[#64748b]">Requires configuration-save support in the installed firmware</p>
+              <p className="mt-0.5 text-xs font-normal text-slate-500">Requires configuration-save support in the installed firmware</p>
             </div>
             <Button onClick={() => { if (!activity) setConfirmSave(true); }} disabled={!isConnected} aria-disabled={Boolean(activity)} title={!isConnected ? 'Connect the NHR-10 before saving configuration' : undefined} variant="primary" size="md" className="h-10 w-full font-bold tracking-wide md:h-9 md:w-auto md:min-w-[220px]">
               Save configuration
             </Button>
           </div>
           {confirmSave && (
-            <div role="alertdialog" aria-labelledby="confirm-save-title" className="mt-3 flex flex-col gap-3 rounded-lg border border-[#FF9500]/35 bg-[#FFF7E8] p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div role="alertdialog" aria-labelledby="confirm-save-title" className="mt-3 flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-2.5">
-                <AlertTriangle size={18} className="mt-0.5 shrink-0 text-[#C56A00]" />
+                <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-700" />
                 <div>
-                  <h4 id="confirm-save-title" className="text-xs font-bold text-[#7A3F00]">Persist current configuration?</h4>
-                  <p className="mt-0.5 text-xs font-medium leading-4 text-[#8A5A24]">This overwrites the configuration stored in device flash.</p>
+                  <h4 id="confirm-save-title" className="text-xs font-bold text-amber-900">Persist current configuration?</h4>
+                  <p className="mt-0.5 text-xs font-medium leading-4 text-amber-700">This overwrites the configuration stored in device flash.</p>
                 </div>
               </div>
               <div className="flex gap-2 sm:shrink-0">
